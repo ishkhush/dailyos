@@ -309,7 +309,7 @@ video,img{display:block}
 @keyframes floatBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
 @keyframes numPop{0%{opacity:0;transform:scale(0.6) translateY(6px)}70%{transform:scale(1.06) translateY(0)}100%{opacity:1;transform:scale(1) translateY(0)}}
 @keyframes attMarkDone{0%{transform:scale(1)}20%{transform:scale(1.18)}50%{transform:scale(0.94)}75%{transform:scale(1.06)}100%{transform:scale(1)}}
-@keyframes scanLine{0%{top:-4px}100%{top:100%}}
+@keyframes scanLine{0%{transform:translateY(-4px)}100%{transform:translateY(100%)}}
 @keyframes orbDrift{0%{transform:translate(0,0)}25%{transform:translate(18px,-12px)}50%{transform:translate(6px,18px)}75%{transform:translate(-12px,6px)}100%{transform:translate(0,0)}}
 @keyframes cardRise{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:translateY(0)}}
 @keyframes habitCheck{0%{transform:scale(1)}40%{transform:scale(1.22)}70%{transform:scale(0.92)}100%{transform:scale(1)}}
@@ -354,7 +354,7 @@ video,img{display:block}
 .glass-card{background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);box-shadow:0 4px 24px rgba(0,0,0,0.4)}
 .pill-badge{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;background:color-mix(in srgb, var(--c-primary) 8%, transparent);border:1px solid color-mix(in srgb, var(--c-primary) 18%, transparent);border-radius:999px}
 .scan-overlay{position:absolute;inset:0;pointer-events:none;overflow:hidden;border-radius:inherit}
-.scan-overlay::after{content:'';position:absolute;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,color-mix(in srgb, var(--c-2) 30%, transparent),transparent);animation:scanLine 8s linear infinite;opacity:0.5}
+.scan-overlay::after{content:'';position:absolute;left:0;right:0;top:0;height:100%;background:linear-gradient(90deg,transparent,color-mix(in srgb, var(--c-2) 30%, transparent),transparent) 0 0/100% 1px no-repeat;animation:scanLine 8s linear infinite;opacity:0.5}
 .ambient-pulse{animation:ambientPulse 5s ease-in-out infinite}
 .orb-drift{animation:orbDrift 22s ease-in-out infinite}
 .section-rule{display:flex;align-items:center;gap:12px;margin:20px 16px 12px}
@@ -372,9 +372,12 @@ video,img{display:block}
 .tap{transition:transform .12s cubic-bezier(.22,1,.36,1),filter .12s ease}
 .tap:active{transform:scale(.96)}
 @media (hover:hover){.tap:hover{filter:brightness(1.06)}}
-.theme-motion{position:fixed;inset:0;max-width:430px;margin:auto;pointer-events:none;overflow:hidden;z-index:2;opacity:0.48;animation:atmosphereIn 1.2s ease both}
-.theme-motion svg{width:100%;height:100%;color:var(--c-primary)}
-.theme-motif{transform-box:fill-box;transform-origin:center;animation:motifDrift 26s ease-in-out infinite alternate}
+.theme-motion{position:fixed;inset:0;max-width:430px;margin:auto;pointer-events:none;overflow:hidden;z-index:2;opacity:0.48;animation:atmosphereIn 1.2s ease both;color:var(--c-primary);container-type:size}
+/* Perf: each motif is its own GPU layer drifting via transform, so the backdrop never repaints. Stage mirrors the old 430x860 'slice' SVG. */
+.theme-motion-stage{position:absolute;left:50%;top:50%;width:max(100cqw,50cqh);aspect-ratio:430/860;transform:translate(-50%,-50%);-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,.9),rgba(0,0,0,.4) 12%,rgba(0,0,0,.08) 30%,rgba(0,0,0,.08) 70%,rgba(0,0,0,.4) 88%,rgba(0,0,0,.9));mask-image:linear-gradient(90deg,rgba(0,0,0,.9),rgba(0,0,0,.4) 12%,rgba(0,0,0,.08) 30%,rgba(0,0,0,.08) 70%,rgba(0,0,0,.4) 88%,rgba(0,0,0,.9))}
+.theme-motion-slot{position:absolute;aspect-ratio:1}
+.theme-motion-slot svg{display:block;width:100%;height:100%;overflow:visible;color:var(--c-primary)}
+.theme-motif{width:100%;height:100%;transform-origin:center;animation:motifDrift 26s ease-in-out infinite alternate}
 .theme-motif-secondary{color:var(--c-2);animation-duration:34s;animation-delay:-12s}
 .theme-motif-detail{color:var(--c-3);animation-duration:30s;animation-delay:-19s}
 .theme-motion[data-motif="aqua"] .theme-motif{animation-name:waveDrift}
@@ -404,10 +407,10 @@ video,img{display:block}
 button:focus-visible{outline:2px solid var(--c-primary);outline-offset:3px}
 [role="slider"]:focus-visible{outline:2px solid var(--c-primary);outline-offset:3px}
 @keyframes atmosphereIn{from{opacity:0}to{opacity:.48}}
-@keyframes motifDrift{from{transform:translate(0,0) rotate(-3deg)}to{transform:translate(6px,-10px) rotate(4deg)}}
-@keyframes waveDrift{from{transform:translate(-8px,0) rotate(-1deg)}to{transform:translate(10px,-5px) rotate(1deg)}}
-@keyframes petalDrift{from{transform:translate(-4px,-6px) rotate(-8deg)}to{transform:translate(8px,12px) rotate(10deg)}}
-@keyframes emberDrift{from{transform:translate(0,8px);opacity:.5}to{transform:translate(4px,-12px);opacity:1}}
+@keyframes motifDrift{from{transform:translate(0,0) rotate(-3deg)}to{transform:translate(4%,-6.7%) rotate(4deg)}}
+@keyframes waveDrift{from{transform:translate(-5.3%,0) rotate(-1deg)}to{transform:translate(6.7%,-3.3%) rotate(1deg)}}
+@keyframes petalDrift{from{transform:translate(-2.7%,-4%) rotate(-8deg)}to{transform:translate(5.3%,8%) rotate(10deg)}}
+@keyframes emberDrift{from{transform:translate(0,5.3%);opacity:.5}to{transform:translate(2.7%,-8%);opacity:1}}
 @keyframes solarTurn{from{transform:rotate(-12deg)}to{transform:rotate(12deg)}}
 @keyframes starBreathe{0%,100%{opacity:.45}50%{opacity:1}}
 html[data-motion-paused] .theme-motion *,html[data-motion-paused] body::before{animation-play-state:paused !important}
@@ -1684,18 +1687,18 @@ function usePointerReorder(items, onReorder, onStart) {
     try{e.currentTarget.setPointerCapture(e.pointerId);}catch{}
   };
   // Target uses layout positions (offsetTop ignores the translate animations) and the dragged row's
-  // center, swapping once it overlaps a neighbour by a quarter — forgiving with a mouse.
+  // leading edge, swapping once it overlaps a neighbour by a quarter — forgiving with a mouse.
   const step=()=>{
     frame.current=0;const d=dragRef.current;if(!d)return;
     const dy=d.y-d.startY+(window.scrollY-d.startScroll),self=rowEls.current[d.idx];
     let target=d.idx;
     if(self){
       self.style.transform=`translateY(${dy}px) scale(1.02)`;
-      const center=self.offsetTop+self.offsetHeight/2+dy;
+      const top=self.offsetTop+dy,bottom=top+self.offsetHeight;
       rowEls.current.slice(0,items.length).forEach((el,j)=>{
         if(!el||j===d.idx)return;
-        if(j<d.idx&&center<el.offsetTop+el.offsetHeight*0.75)target=Math.min(target,j);
-        else if(j>d.idx&&center>el.offsetTop+el.offsetHeight*0.25)target=Math.max(target,j);
+        if(j<d.idx&&top<el.offsetTop+el.offsetHeight*0.75)target=Math.min(target,j);
+        else if(j>d.idx&&bottom>el.offsetTop+el.offsetHeight*0.25)target=Math.max(target,j);
       });
     }
     d.dy=dy;
@@ -1707,15 +1710,20 @@ function usePointerReorder(items, onReorder, onStart) {
     if(!frame.current)frame.current=requestAnimationFrame(step);
   };
   const endDrag=e=>{
-    const d=dragRef.current;
-    if(d){d.y=e.clientY;cancelAnimationFrame(frame.current);step();}
-    if(d&&d.target!==d.idx){
-      const next=[...items];const [item]=next.splice(d.idx,1);next.splice(d.target,0,item);
-      // Rows change index on drop; skip the slide transition for that frame so nothing jumps.
-      setSettling(true);requestAnimationFrame(()=>requestAnimationFrame(()=>setSettling(false)));
-      onReorder(next);haptic(12);
-    }
+    const d=dragRef.current;if(!d)return;
+    d.y=e.clientY;cancelAnimationFrame(frame.current);step();
+    const self=rowEls.current[d.idx],from=self?.getBoundingClientRect().top;
+    // Rows change index on drop; skip the CSS slide for that frame, then spring the dropped row
+    // from where it was released into its slot (FLIP, compositor-only via WAAPI).
+    setSettling(true);
+    if(d.target!==d.idx){const next=[...items];const [item]=next.splice(d.idx,1);next.splice(d.target,0,item);onReorder(next);haptic(12);}
     cancelDrag();
+    requestAnimationFrame(()=>{
+      setSettling(false);
+      if(!self?.isConnected||from==null||_reduceMotion())return;
+      const delta=from-self.getBoundingClientRect().top;
+      self.animate([{transform:`translateY(${delta}px) scale(1.02)`},{transform:"translateY(0) scale(1)"}],{duration:420,easing:"cubic-bezier(0.34,1.56,0.64,1)"});
+    });
   };
   const rowStyle=i=>{
     const active=drag?.idx===i;
@@ -1724,7 +1732,7 @@ function usePointerReorder(items, onReorder, onStart) {
       if(drag.target>drag.idx&&i>drag.idx&&i<=drag.target)ty=-drag.h;
       else if(drag.target<drag.idx&&i>=drag.target&&i<drag.idx)ty=drag.h;
     }
-    return {transform:active?`translateY(${dragRef.current?.dy||0}px) scale(1.02)`:ty?`translateY(${ty}px)`:undefined,position:"relative",zIndex:active?20:1,willChange:drag?"transform":undefined,transition:active||settling?"none":"transform 0.2s cubic-bezier(0.2,0,0,1)",...(active?{background:"color-mix(in srgb, var(--c-2) 16%, transparent)",boxShadow:"0 14px 32px rgba(0,0,0,0.55)"}:{})};
+    return {transform:active?`translateY(${dragRef.current?.dy||0}px) scale(1.02)`:ty?`translateY(${ty}px)`:undefined,position:"relative",zIndex:active?20:1,willChange:drag?"transform":undefined,transition:active||settling?"none":"transform 0.32s cubic-bezier(0.34,1.46,0.5,1)",...(active?{background:"color-mix(in srgb, var(--c-2) 16%, transparent)",boxShadow:"0 14px 32px rgba(0,0,0,0.55)"}:{})};
   };
   const handle=(i,name)=><button type="button" aria-label={`Reorder ${name}`} title="Drag to reorder, or use the arrow keys" onKeyDown={e=>{if(e.key!=="ArrowUp"&&e.key!=="ArrowDown")return;e.preventDefault();const target=i+(e.key==="ArrowUp"?-1:1);if(target<0||target>=items.length)return;const next=[...items];const [item]=next.splice(i,1);next.splice(target,0,item);onReorder(next);requestAnimationFrame(()=>rowEls.current[target]?.querySelector('button')?.focus());}} onPointerDown={e=>{if(e.button!==0)return;startDrag(e,i);}} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag} style={{color:drag?.idx===i?C.violet:C.text3,fontSize:16,flexShrink:0,opacity:drag?.idx===i?1:0.5,letterSpacing:-1,userSelect:"none",WebkitUserSelect:"none",cursor:drag?.idx===i?"grabbing":"grab",touchAction:"none",transition:"none",transform:"none",padding:"6px 8px",margin:"-6px -6px",minHeight:44,minWidth:30}}>⠿</button>;
   return {rowEls,rowStyle,handle};
@@ -3628,16 +3636,10 @@ function ThemeMotion({ theme }) {
   };
   if(["modern","pokemon","akatsuki","ufc"].includes(theme)) return null;
   return <div key={theme} className="theme-motion" data-motif={theme} aria-hidden="true">
-    <svg viewBox="0 0 430 860" preserveAspectRatio="xMidYMid slice" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <defs>
-        <linearGradient id="motif-silk" x1="0" y1="0" x2="1" y2="1"><stop stopColor="var(--c-3)" stopOpacity=".65"/><stop offset=".35" stopColor="var(--c-primary)" stopOpacity=".75"/><stop offset=".5" stopColor="var(--c-2)"/><stop offset=".68" stopColor="var(--c-primary)" stopOpacity=".7"/><stop offset="1" stopColor="var(--c-3)" stopOpacity=".35"/></linearGradient>
-        <linearGradient id="motif-edge"><stop stopColor="white" stopOpacity=".9"/><stop offset=".12" stopColor="white" stopOpacity=".4"/><stop offset=".3" stopColor="white" stopOpacity=".08"/><stop offset=".7" stopColor="white" stopOpacity=".08"/><stop offset=".88" stopColor="white" stopOpacity=".4"/><stop offset="1" stopColor="white" stopOpacity=".9"/></linearGradient>
-        <mask id="motif-mask"><rect width="430" height="860" fill="url(#motif-edge)"/></mask>
-      </defs>
-      <g mask="url(#motif-mask)">
-        {[[270,-35,190,-24,.7],[-60,55,165,22,.85],[320,135,118,12,.9],[-35,230,145,-30,.6],[250,310,180,18,.75],[-65,410,200,-18,1],[325,485,120,30,.9],[-30,580,140,12,.7],[255,630,205,-20,.85],[-55,740,185,28,.95],[325,785,100,-12,.8],[15,-45,110,18,.5],[295,240,80,-25,.6],[-5,340,75,34,.55]].map(([x,y,size,rotation,opacity],i)=><g key={i} transform={`translate(${x} ${y}) rotate(${rotation} ${size/2} ${size/2})`} opacity={opacity}><g className={`theme-motif ${i%3===1?"theme-motif-secondary":i%3===2?"theme-motif-detail":""}`} style={{animationDelay:`${-i*3}s`}}><svg width={size} height={size} viewBox="0 0 120 120" overflow="visible">{motif()}</svg></g></g>)}
-      </g>
-    </svg>
+    <svg width="0" height="0" style={{position:"absolute"}}><defs><linearGradient id="motif-silk" x1="0" y1="0" x2="1" y2="1"><stop stopColor="var(--c-3)" stopOpacity=".65"/><stop offset=".35" stopColor="var(--c-primary)" stopOpacity=".75"/><stop offset=".5" stopColor="var(--c-2)"/><stop offset=".68" stopColor="var(--c-primary)" stopOpacity=".7"/><stop offset="1" stopColor="var(--c-3)" stopOpacity=".35"/></linearGradient></defs></svg>
+    <div className="theme-motion-stage">
+      {[[270,-35,190,-24,.7],[-60,55,165,22,.85],[320,135,118,12,.9],[-35,230,145,-30,.6],[250,310,180,18,.75],[-65,410,200,-18,1],[325,485,120,30,.9],[-30,580,140,12,.7],[255,630,205,-20,.85],[-55,740,185,28,.95],[325,785,100,-12,.8],[15,-45,110,18,.5],[295,240,80,-25,.6],[-5,340,75,34,.55]].map(([x,y,size,rotation,opacity],i)=><div key={i} className="theme-motion-slot" style={{left:`${x/4.3}%`,top:`${y/8.6}%`,width:`${size/4.3}%`,transform:`rotate(${rotation}deg)`,opacity}}><div className={`theme-motif ${i%3===1?"theme-motif-secondary":i%3===2?"theme-motif-detail":""}`} style={{animationDelay:`${-i*3}s`}}><svg viewBox="0 0 120 120" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">{motif()}</svg></div></div>)}
+    </div>
   </div>;
 }
 
