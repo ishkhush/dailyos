@@ -1677,19 +1677,25 @@ function usePointerReorder(items, onReorder, onStart) {
     onStart?.();haptic();
     const row=rowEls.current[i];
     const h=row?row.getBoundingClientRect().height+(parseFloat(getComputedStyle(row).marginBottom)||0):56;
-    dragRef.current={idx:i,target:i,startY:e.clientY,h};setDrag({idx:i,target:i,dy:0,h});
+    dragRef.current={idx:i,target:i,startY:e.clientY,startScroll:window.scrollY,h};setDrag({idx:i,target:i,dy:0,h});
     try{e.currentTarget.setPointerCapture(e.pointerId);}catch{}
   };
+  // Target uses layout positions (offsetTop ignores the translate animations) and the dragged row's
+  // center, swapping once it overlaps a neighbour by a quarter — forgiving with a mouse.
   const moveDrag=e=>{
     const d=dragRef.current;if(!d)return;
-    e.preventDefault();let target=d.idx;
-    rowEls.current.slice(0,items.length).forEach((el,j)=>{
-      if(!el||j===d.idx)return;
-      const r=el.getBoundingClientRect(),mid=r.top+r.height/2;
-      if(j<d.idx&&e.clientY<mid)target=Math.min(target,j);
-      else if(j>d.idx&&e.clientY>mid)target=Math.max(target,j);
-    });
-    dragRef.current={...d,target};setDrag({idx:d.idx,target,dy:e.clientY-d.startY,h:d.h});
+    e.preventDefault();
+    const dy=e.clientY-d.startY+(window.scrollY-d.startScroll),self=rowEls.current[d.idx];
+    let target=d.idx;
+    if(self){
+      const center=self.offsetTop+self.offsetHeight/2+dy;
+      rowEls.current.slice(0,items.length).forEach((el,j)=>{
+        if(!el||j===d.idx)return;
+        if(j<d.idx&&center<el.offsetTop+el.offsetHeight*0.75)target=Math.min(target,j);
+        else if(j>d.idx&&center>el.offsetTop+el.offsetHeight*0.25)target=Math.max(target,j);
+      });
+    }
+    dragRef.current={...d,target};setDrag({idx:d.idx,target,dy,h:d.h});
   };
   const endDrag=()=>{
     const d=dragRef.current;
@@ -1705,7 +1711,7 @@ function usePointerReorder(items, onReorder, onStart) {
     }
     return {transform:active?`translateY(${drag.dy}px) scale(1.03)`:ty?`translateY(${ty}px)`:undefined,position:"relative",zIndex:active?20:1,transition:active?"none":"transform 0.34s cubic-bezier(0.34,1.46,0.5,1),background 0.25s,box-shadow 0.25s",...(active?{background:"color-mix(in srgb, var(--c-2) 16%, transparent)",boxShadow:"0 14px 32px rgba(0,0,0,0.55)"}:{})};
   };
-  const handle=(i,name)=><button type="button" aria-label={`Reorder ${name}`} title="Drag to reorder, or use the arrow keys" onKeyDown={e=>{if(e.key!=="ArrowUp"&&e.key!=="ArrowDown")return;e.preventDefault();const target=i+(e.key==="ArrowUp"?-1:1);if(target<0||target>=items.length)return;const next=[...items];const [item]=next.splice(i,1);next.splice(target,0,item);onReorder(next);requestAnimationFrame(()=>rowEls.current[target]?.querySelector('button')?.focus());}} onPointerDown={e=>{if(e.button!==0)return;startDrag(e,i);}} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag} style={{color:drag?.idx===i?C.violet:C.text3,fontSize:16,flexShrink:0,opacity:drag?.idx===i?1:0.5,letterSpacing:-1,userSelect:"none",cursor:"grab",touchAction:"none",padding:"6px 3px",margin:"-6px -1px",minHeight:44}}>⠿</button>;
+  const handle=(i,name)=><button type="button" aria-label={`Reorder ${name}`} title="Drag to reorder, or use the arrow keys" onKeyDown={e=>{if(e.key!=="ArrowUp"&&e.key!=="ArrowDown")return;e.preventDefault();const target=i+(e.key==="ArrowUp"?-1:1);if(target<0||target>=items.length)return;const next=[...items];const [item]=next.splice(i,1);next.splice(target,0,item);onReorder(next);requestAnimationFrame(()=>rowEls.current[target]?.querySelector('button')?.focus());}} onPointerDown={e=>{if(e.button!==0)return;startDrag(e,i);}} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag} style={{color:drag?.idx===i?C.violet:C.text3,fontSize:16,flexShrink:0,opacity:drag?.idx===i?1:0.5,letterSpacing:-1,userSelect:"none",cursor:drag?.idx===i?"grabbing":"grab",touchAction:"none",padding:"6px 8px",margin:"-6px -6px",minHeight:44,minWidth:30}}>⠿</button>;
   return {rowEls,rowStyle,handle};
 }
 
@@ -1852,8 +1858,9 @@ function HabitSection({ habits, setHabits, habitChecked, setHabitChecked, dateKe
     setDeleting(null);haptic();
   };
   const reorder=next=>{
-    const globals=new Set(habits.map(h=>habitOnDate(h,today)).filter(Boolean).map(h=>h.id)),rank=new Map(next.map((h,i)=>[h.id,i]));
-    setHabits(prev=>[...prev].sort((a,b)=>(rank.get(a.id)??next.length)-(rank.get(b.id)??next.length)));
+    const globals=new Set(habits.map(h=>habitOnDate(h,today)).filter(Boolean).map(h=>h.id));
+    // Only reshuffle the habits visible today; ones hidden for today (or not active) keep their slot.
+    setHabits(prev=>{const shown=new Set(next.map(h=>h.id)),moved=next.map(h=>prev.find(p=>p.id===h.id)).filter(Boolean);let k=0;return prev.map(h=>shown.has(h.id)?moved[k++]:h);});
     setPlanner(prev=>({...prev,[today]:{...(prev[today]||{}),habits:next.filter(h=>!globals.has(h.id)),habitOrder:next.map(h=>h.id)}}));
   };
   const {rowEls,rowStyle,handle}=usePointerReorder(list,reorder,()=>setEditor(null));

@@ -1,12 +1,12 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const xp=require('../dailyos-xp.js'),source=fs.readFileSync(require.resolve('../index.html'),'utf8');
 const helpers=source.slice(source.indexOf('const habitOnDate='),source.indexOf('\nfunction GoalSheet'));
-const section=source.slice(source.indexOf('function HabitSection('),source.indexOf('  const reorder=next=>',source.indexOf('function HabitSection(')));
+const section=source.slice(source.indexOf('function HabitSection('),source.indexOf('  const {rowEls,rowStyle,handle}=usePointerReorder',source.indexOf('function HabitSection(')));
 const date='2026-10-08',past='2026-10-07',future='2026-10-09';
 function fixture(habits,planner={},checked={},editing=null,deleting=null){
   const data={habits,planner,checked};let state=0;
   const context={tdk:()=>date,crypto:{randomUUID:()=> 'new'},C:{violet:'purple'},habitSlot:(h,d)=>d?.habitTimes?.[h.id]||{start:h.startTime||'',end:h.endTime||''},haptic(){},playCue(){},useState:()=>[++state===1?{habit:editing}: {habit:deleting},()=>{}]};
-  vm.runInNewContext(helpers+'\n'+section+'return {save,removeHabit};\n}',context);
+  vm.runInNewContext(helpers+'\n'+section+'return {save,removeHabit,reorder};\n}',context);
   const actions=context.HabitSection({habits,setHabits:f=>data.habits=f(data.habits),planner,setPlanner:f=>data.planner=f(data.planner),habitChecked:checked,setHabitChecked:f=>data.checked=f(data.checked),dateKey:date});
   return {data,actions,list:key=>vm.runInNewContext(`habitsForDay(testHabits,testDay,${JSON.stringify(key)})`,Object.assign(context,{testHabits:data.habits,testDay:data.planner[key]}))};
 }
@@ -23,6 +23,10 @@ assert.equal(Object.values(xp.awards({habits:f.data.habits,planner:f.data.planne
 f=fixture([recurring],{},{[past]:oldMarks},recurring);f.actions.save({...draft,scope:'day'});assert.equal(f.list(past)[0].name,'Read');assert.equal(f.list(date)[0].scope,'day');assert.equal(f.list(future).length,0);
 const ended=f.data.habits[0],dated=f.data.planner[date].habits[0];
 f=fixture([ended],f.data.planner,f.data.checked,dated);f.actions.save({...draft,name:'Reopened',important:false});assert.equal(f.list(past)[0].name,'Read');assert.equal(f.list(date)[0].name,'Reopened');assert.equal(Object.values(xp.awards({habits:f.data.habits,habitChecked:f.data.checked}))[0],30);
+const trio=['a','b','c'].map(id=>({id,name:id.toUpperCase(),scope:'everyday',startDate:''}));
+f=fixture(trio,{},{},null,trio[1]);f.actions.removeHabit(false);assert.deepEqual([...f.list(date)].map(h=>h.id),['a','c']);
+f=fixture(f.data.habits,f.data.planner,f.data.checked);f.actions.reorder([trio[2],trio[0]]);
+assert.deepEqual([...f.list(date)].map(h=>h.id),['c','a'],'Reorder applies today');assert.deepEqual([...f.list(future)].map(h=>h.id),['c','b','a'],'Habit hidden for today keeps its slot tomorrow');
 const reminder={id:'urgent',scope:'range',startDate:past,endDate:future,completedDates:{[past]:true,[date]:true,[future]:true}};
 const awards=xp.awards({urgent:[reminder]});assert.equal(Object.keys(awards).length,3);assert.deepEqual(awards,xp.awards({urgent:[reminder]}));assert.equal(Object.keys(xp.awards({urgent:[{...reminder,completedDates:{...reminder.completedDates,[date]:false}}]})).length,2);
 const reminderHelpers=source.slice(source.indexOf('const shiftDateKey='),source.indexOf('const reminderDateLabel='));
@@ -35,4 +39,4 @@ const {flatten,materialize}=require('../dailyos-sync.js');
 const document={habits:f.data.habits,urgent:[reminder]};
 const rows=Object.fromEntries(Object.entries(flatten(document,['doc'])).map(([path,value])=>[path,{path,value,stamp:1,device:'phone',deleted:false}]));
 assert.deepEqual(materialize(rows,['doc']),JSON.parse(JSON.stringify(document)),'Habit date bounds/history and scoped urgent completions survive sync serialization');
-console.log('Passed: repeating start dates, legacy history, scope conversion/reopening, forward deletion, historical overrides/XP, urgent XP deduplication/reversal.');
+console.log('Passed: repeating start dates, legacy history, scope conversion/reopening, forward deletion, today-only hide keeps order slot, historical overrides/XP, urgent XP deduplication/reversal.');
