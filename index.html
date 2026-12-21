@@ -1670,24 +1670,27 @@ function TimeFields({ start, end, onStart, onEnd, prefix }) {
 }
 
 function usePointerReorder(items, onReorder, onStart) {
-  const rowEls=useRef([]), dragRef=useRef(null);
-  const [drag,setDrag]=useState(null);
-  const cancelDrag=()=>{dragRef.current=null;setDrag(null);};
+  // Perf: the dragged row is moved straight on the DOM once per animation frame; React only
+  // re-renders when the drop slot changes (neighbours slide), so the row tracks the pointer smoothly.
+  const rowEls=useRef([]), dragRef=useRef(null), frame=useRef(0);
+  const [drag,setDrag]=useState(null),[settling,setSettling]=useState(false);
+  useEffect(()=>()=>cancelAnimationFrame(frame.current),[]);
+  const cancelDrag=()=>{cancelAnimationFrame(frame.current);frame.current=0;dragRef.current=null;setDrag(null);};
   const startDrag=(e,i)=>{
-    onStart?.();haptic();
+    e.preventDefault();onStart?.();haptic();
     const row=rowEls.current[i];
-    const h=row?row.getBoundingClientRect().height+(parseFloat(getComputedStyle(row).marginBottom)||0):56;
-    dragRef.current={idx:i,target:i,startY:e.clientY,startScroll:window.scrollY,h};setDrag({idx:i,target:i,dy:0,h});
+    const h=row?row.offsetHeight+(parseFloat(getComputedStyle(row).marginBottom)||0):56;
+    dragRef.current={idx:i,target:i,startY:e.clientY,y:e.clientY,startScroll:window.scrollY,dy:0,h};setDrag({idx:i,target:i,h});
     try{e.currentTarget.setPointerCapture(e.pointerId);}catch{}
   };
   // Target uses layout positions (offsetTop ignores the translate animations) and the dragged row's
   // center, swapping once it overlaps a neighbour by a quarter — forgiving with a mouse.
-  const moveDrag=e=>{
-    const d=dragRef.current;if(!d)return;
-    e.preventDefault();
-    const dy=e.clientY-d.startY+(window.scrollY-d.startScroll),self=rowEls.current[d.idx];
+  const step=()=>{
+    frame.current=0;const d=dragRef.current;if(!d)return;
+    const dy=d.y-d.startY+(window.scrollY-d.startScroll),self=rowEls.current[d.idx];
     let target=d.idx;
     if(self){
+      self.style.transform=`translateY(${dy}px) scale(1.02)`;
       const center=self.offsetTop+self.offsetHeight/2+dy;
       rowEls.current.slice(0,items.length).forEach((el,j)=>{
         if(!el||j===d.idx)return;
@@ -1695,11 +1698,23 @@ function usePointerReorder(items, onReorder, onStart) {
         else if(j>d.idx&&center>el.offsetTop+el.offsetHeight*0.25)target=Math.max(target,j);
       });
     }
-    dragRef.current={...d,target};setDrag({idx:d.idx,target,dy,h:d.h});
+    d.dy=dy;
+    if(target!==d.target){d.target=target;setDrag({idx:d.idx,target,h:d.h});}
   };
-  const endDrag=()=>{
+  const moveDrag=e=>{
+    const d=dragRef.current;if(!d)return;
+    e.preventDefault();d.y=e.clientY;
+    if(!frame.current)frame.current=requestAnimationFrame(step);
+  };
+  const endDrag=e=>{
     const d=dragRef.current;
-    if(d&&d.target!==d.idx){const next=[...items];const [item]=next.splice(d.idx,1);next.splice(d.target,0,item);onReorder(next);haptic(12);}
+    if(d){d.y=e.clientY;cancelAnimationFrame(frame.current);step();}
+    if(d&&d.target!==d.idx){
+      const next=[...items];const [item]=next.splice(d.idx,1);next.splice(d.target,0,item);
+      // Rows change index on drop; skip the slide transition for that frame so nothing jumps.
+      setSettling(true);requestAnimationFrame(()=>requestAnimationFrame(()=>setSettling(false)));
+      onReorder(next);haptic(12);
+    }
     cancelDrag();
   };
   const rowStyle=i=>{
@@ -1709,9 +1724,9 @@ function usePointerReorder(items, onReorder, onStart) {
       if(drag.target>drag.idx&&i>drag.idx&&i<=drag.target)ty=-drag.h;
       else if(drag.target<drag.idx&&i>=drag.target&&i<drag.idx)ty=drag.h;
     }
-    return {transform:active?`translateY(${drag.dy}px) scale(1.03)`:ty?`translateY(${ty}px)`:undefined,position:"relative",zIndex:active?20:1,transition:active?"none":"transform 0.34s cubic-bezier(0.34,1.46,0.5,1),background 0.25s,box-shadow 0.25s",...(active?{background:"color-mix(in srgb, var(--c-2) 16%, transparent)",boxShadow:"0 14px 32px rgba(0,0,0,0.55)"}:{})};
+    return {transform:active?`translateY(${dragRef.current?.dy||0}px) scale(1.02)`:ty?`translateY(${ty}px)`:undefined,position:"relative",zIndex:active?20:1,willChange:drag?"transform":undefined,transition:active||settling?"none":"transform 0.2s cubic-bezier(0.2,0,0,1)",...(active?{background:"color-mix(in srgb, var(--c-2) 16%, transparent)",boxShadow:"0 14px 32px rgba(0,0,0,0.55)"}:{})};
   };
-  const handle=(i,name)=><button type="button" aria-label={`Reorder ${name}`} title="Drag to reorder, or use the arrow keys" onKeyDown={e=>{if(e.key!=="ArrowUp"&&e.key!=="ArrowDown")return;e.preventDefault();const target=i+(e.key==="ArrowUp"?-1:1);if(target<0||target>=items.length)return;const next=[...items];const [item]=next.splice(i,1);next.splice(target,0,item);onReorder(next);requestAnimationFrame(()=>rowEls.current[target]?.querySelector('button')?.focus());}} onPointerDown={e=>{if(e.button!==0)return;startDrag(e,i);}} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag} style={{color:drag?.idx===i?C.violet:C.text3,fontSize:16,flexShrink:0,opacity:drag?.idx===i?1:0.5,letterSpacing:-1,userSelect:"none",cursor:drag?.idx===i?"grabbing":"grab",touchAction:"none",padding:"6px 8px",margin:"-6px -6px",minHeight:44,minWidth:30}}>⠿</button>;
+  const handle=(i,name)=><button type="button" aria-label={`Reorder ${name}`} title="Drag to reorder, or use the arrow keys" onKeyDown={e=>{if(e.key!=="ArrowUp"&&e.key!=="ArrowDown")return;e.preventDefault();const target=i+(e.key==="ArrowUp"?-1:1);if(target<0||target>=items.length)return;const next=[...items];const [item]=next.splice(i,1);next.splice(target,0,item);onReorder(next);requestAnimationFrame(()=>rowEls.current[target]?.querySelector('button')?.focus());}} onPointerDown={e=>{if(e.button!==0)return;startDrag(e,i);}} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag} style={{color:drag?.idx===i?C.violet:C.text3,fontSize:16,flexShrink:0,opacity:drag?.idx===i?1:0.5,letterSpacing:-1,userSelect:"none",WebkitUserSelect:"none",cursor:drag?.idx===i?"grabbing":"grab",touchAction:"none",transition:"none",transform:"none",padding:"6px 8px",margin:"-6px -6px",minHeight:44,minWidth:30}}>⠿</button>;
   return {rowEls,rowStyle,handle};
 }
 
