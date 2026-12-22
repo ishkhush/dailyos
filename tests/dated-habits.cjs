@@ -5,7 +5,7 @@ const section=source.slice(source.indexOf('function HabitSection('),source.index
 const date='2026-10-08',past='2026-10-07',future='2026-10-09';
 function fixture(habits,planner={},checked={},editing=null,deleting=null){
   const data={habits,planner,checked};let state=0;
-  const context={tdk:()=>date,crypto:{randomUUID:()=> 'new'},C:{violet:'purple'},habitSlot:(h,d)=>d?.habitTimes?.[h.id]||{start:h.startTime||'',end:h.endTime||''},haptic(){},playCue(){},useState:()=>[++state===1?{habit:editing}: {habit:deleting},()=>{}]};
+  const context={tdk:()=>date,crypto:{randomUUID:()=> 'new'},C:{violet:'purple'},habitSlot:(h,d)=>d?.habitTimes?.[h.id]||{start:h.startTime||'',end:h.endTime||''},haptic(){},playCue(){},useUfc:()=>false,useRef:v=>({current:v}),useState:()=>[++state===1?{habit:editing}: {habit:deleting},()=>{}]};
   vm.runInNewContext(helpers+'\n'+section+'return {save,removeHabit,reorder};\n}',context);
   const actions=context.HabitSection({habits,setHabits:f=>data.habits=f(data.habits),planner,setPlanner:f=>data.planner=f(data.planner),habitChecked:checked,setHabitChecked:f=>data.checked=f(data.checked),dateKey:date});
   return {data,actions,list:key=>vm.runInNewContext(`habitsForDay(testHabits,testDay,${JSON.stringify(key)})`,Object.assign(context,{testHabits:data.habits,testDay:data.planner[key]}))};

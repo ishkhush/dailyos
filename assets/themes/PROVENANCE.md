@@ -65,10 +65,25 @@ Refinement prompt: "Use case: background-extraction. Refine ONLY the alpha bound
 - [Official Akatsuki figure project](https://naruto-official.com/en/news/01_2348) identifies the group and characters.
 - [Akatsuki background reference](https://naruto.fandom.com/wiki/Akatsuki) provides the red-cloud cloak identity and the organization's evolution through loss and ambition. Pain/loss symbolism is narrative visual inspiration and is not health guidance.
 
-## UFC Championship Belt — October 16, 2026
+## UFC — fight-night poster, December 2026
 
-Approved direction 5 from the Fight Night study, integrated at the owner's explicit deployment request. UFC logo and four fighter photos were supplied by the owner. GSP, Topuria, McGregor and Islam use transparent imagegen extractions. Islam's previously retained photo background was removed at the owner's follow-up request; the selected extraction is exec-997954b9-f707-4d2f-bd5d-15e045baafe1.png. Both header and picker use that RGBA PNG. The original transparent logo's red is #D20A0A; glow is static CSS. Picker fighter frames have no border or polygon outline.
+Replaces every earlier UFC section. The design is ported from the approved visual target (`mockups/ufc-walkout/target.html`, `target/target.css`, `target/target.js`). All earlier UFC art (titles, embroidery, velvet, cape, gold trim, bull, roses, carnation, thread, spool, paper and concrete textures, wood board, tear-off calendar, brushes, scale, cloth belt, ink landscape, seal, silver tubes, engraved strips, bell, brass plates, loupe, pinstripe, shamrock, tiger, forged logo, steel letters) was removed from the theme, `sw.js` and this file. The retired files sit in the git-ignored `art-source/retired-ufc-theme-2026-12-22/` on the owner's machine only; they are never committed, deployed or precached.
 
-The supplied UFC Sans item was a WebP reference, so Barlow Condensed is locally bundled under SIL OFL (license in ufc/fonts/OFL.txt). Source: https://github.com/google/fonts/tree/main/ofl/barlowcondensed .
+### Pictures that ship
+| File | Source | Rights |
+|---|---|---|
+| `ufc/logo.webp`, `ufc/conor.webp`, `ufc/gsp.webp`, `ufc/ilia.webp`, `ufc/islam.webp` | Supplied by the owner (logo and fighter cut-outs) | Owner-supplied, private personal use |
+| `ufc/art/home/bottle.webp`, `ufc/art/home/bottle-mask.webp` | Blender 4.5 render of a plain sports bottle and its fill mask (made for this app; Blender never ships) | Original render |
+| `ufc/art/stack/ridges.webp` | Prokudin-Gorskii, *Dagestan. View of the village of Nizhny Gunib*, 1905–15 — Library of Congress 2018679939, https://www.loc.gov/item/2018679939/ | LOC: "No known restrictions on publication" |
 
-Carbon, washi, cape, slate and leather textures and the cartoon octagon were generated for the design study. Enso, horn and mountain decorative motifs are code-native SVG. Triquetra geometry is AnonMoos's public-domain https://commons.wikimedia.org/wiki/File:Triquetra-tightly-knotted.svg, recolored gold/obsidian. Caucasus ornament is a public-domain Dagestan/Kuba rug crop from https://www.metmuseum.org/art/collection/search/13966 . Original references and extraction/generated originals remain retained outside the deployed runtime.
+### Made in code (approved in the target)
+- Arena spotlights (Home header, walkout intro) and the prayer sky (sunrise, midday, golden afternoon, sunset, stars and moon) are WebGL fragment shaders in `ufc/ufc.js` (`UFC.SHADERS`), copied from `target/target.js`. They pause off-screen and when the tab is hidden, and stop after a short run with reduced motion.
+- The Octagon XP ring, energy gauge, supplement capsules, climb line and check marks are SVG/CSS from the target. No textures, fake metal, fake cloth or carved lettering.
+
+### Fonts
+- `ufc/fonts/anton.woff2`: Anton, SIL OFL 1.1 (`ufc/fonts/OFL-Anton.txt`), https://github.com/googlefonts/AntonFont. Titles, names and big numbers.
+- `ufc/fonts/saira.woff2`: Saira, SIL OFL 1.1 (`ufc/fonts/OFL-Saira.txt`), https://github.com/Omnibus-Type/Saira. Everything else.
+- Archivo and Barlow Condensed were removed.
+
+### Intro sound
+Never in the repo. The owner chooses it per device ("Choose intro sound or clip" in Settings); it lives only in IndexedDB `dailyos-ufc-intro` and plays from a `blob:` URL. It is never synced, backed up, precached or uploaded. The localhost review build may read `art-source/ufc/its-time.mp3`.

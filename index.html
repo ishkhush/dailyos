@@ -490,7 +490,7 @@ html[data-motion-paused] .theme-motion *,html[data-motion-paused] body::before{a
 <link rel="stylesheet" href="./theme-sections.css">
 <link rel="stylesheet" href="./theme-akatsuki.css">
 <link rel="stylesheet" href="./assets/themes/ufc/theme.css">
-<script defer src="./assets/themes/ufc/decorate.js"></script>
+<script defer src="./assets/themes/ufc/ufc.js"></script>
 <script src="./dailyos-weather.js"></script>
 </head>
 <body>
@@ -734,6 +734,16 @@ const haptic = (ms = 10) => { try { navigator.vibrate && navigator.vibrate(ms); 
 function playCue(kind = "select") {
   window.DailyAudio?.play(kind);
 }
+// UFC theme: true while <html data-theme="ufc">. Watches only that attribute, so
+// UFC-only elements render only in UFC and every other theme keeps its exact DOM.
+function useUfc() {
+  const get=()=>document.documentElement.dataset.theme==="ufc";
+  const [on,setOn]=useState(get);
+  useEffect(()=>{const mo=new MutationObserver(()=>setOn(get()));mo.observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});setOn(get());return ()=>mo.disconnect();},[]);
+  return on;
+}
+// UFC sound when the theme is on, otherwise the normal cue.
+const ufcCue=(ufc,kind,cue)=>{if(ufc&&window.DailyAudio?.fx){window.DailyAudio.fx(kind);}else playCue(cue);};
 const timeMinutes = t => t ? Number(t.slice(0,2))*60+Number(t.slice(3,5)) : null;
 const timeLabel = t => { if(!t)return "";const [h,m]=t.split(":").map(Number);return `${h%12||12}:${String(m).padStart(2,"0")} ${h>=12?"PM":"AM"}`; };
 const timeRange = (start,end) => start&&end ? `${timeLabel(start)} – ${timeLabel(end)}` : start ? `From ${timeLabel(start)}` : end ? `Until ${timeLabel(end)}` : "Any time";
@@ -750,6 +760,10 @@ function reminderViewDates(r,date,view) {
 const reminderComplete=(r,dates)=>dates.length>0&&dates.every(date=>r.completedDates?.[date]??r.done??false);
 const reminderDateLabel=key=>new Date(key+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",...(key.slice(0,4)!==String(new Date().getFullYear())?{year:"numeric"}:{})});
 const reminderScopeLabel=r=>r.scope==="day"?reminderDateLabel(r.startDate):r.scope==="week"?`Week of ${reminderDateLabel(r.startDate)}`:r.scope==="range"?`${reminderDateLabel(r.startDate)} – ${reminderDateLabel(r.endDate)}`:"Every day";
+// UFC wording (target): "7:00 to 7:30 AM", "December 21", "December 21 to 27"
+const ufcTimeRange=(start,end)=>{if(!(start&&end))return timeRange(start,end);const a=timeLabel(start),b=timeLabel(end),ma=a.slice(-2),mb=b.slice(-2);return ma===mb&&/[AP]M/.test(ma)?`${a.slice(0,-3)} to ${b}`:`${a} to ${b}`;};
+const ufcDay=key=>new Date(key+"T12:00:00").toLocaleDateString("en-US",{month:"long",day:"numeric",...(key.slice(0,4)!==String(new Date().getFullYear())?{year:"numeric"}:{})});
+const ufcScopeLabel=r=>r.scope==="day"?ufcDay(r.startDate):r.scope==="week"?`Week of ${ufcDay(r.startDate)}`:r.scope==="range"?`${ufcDay(r.startDate)} to ${ufcDay(r.endDate)}`:"Every day";
 const habitSlot=(h,day)=>day?.habitTimes?.[h.id]||{start:h.startTime||"",end:h.endTime||""};
 function loadHabitData() {
   const habits=ld("dos_habits_v1",DEFAULT_HABITS).map(h=>({...h,scope:"everyday",startDate:h.startDate||""}));
@@ -1202,8 +1216,22 @@ function ApiKeyScreen({ onSave }) {
     catch(e) { setError("Key invalid or error: " + e.message); }
     setTesting(false);
   };
+  if(useUfc())return <div className="api-screen ufc-ui" data-ufc="home">
+    <div className="wrap" style={{maxWidth:560}}>
+      <div className="h"><h1 className="d page-title" style={{fontSize:56,margin:0}}>Connect food AI</h1></div>
+      <p className="s" style={{fontSize:16,margin:"0 0 24px"}}>DailyOS uses Claude for food logging and photo scanning. Add your Anthropic API key to turn on food chat on this device.</p>
+      <label className="fl">Your Anthropic API key<input type="password" placeholder="sk-ant-api03-…" value={key} onChange={e=>{setKey(e.target.value);setError("");}} onKeyDown={e=>e.key==="Enter"&&test()}/></label>
+      {error&&<p role="alert" className="s" style={{color:"var(--c-bad)",margin:"10px 0 0"}}>{error}</p>}
+      <div className="ac"><button type="button" className="btn" onClick={test} disabled={testing||!key.trim()}>{testing?"Testing key…":"Connect and save"}</button></div>
+      <h4>How to get your key</h4>
+      <ol className="s" style={{margin:0,paddingLeft:20,lineHeight:1.7}}><li>Go to console.anthropic.com and log in.</li><li>Open API Keys and create a key.</li><li>Paste it above. It is stored only on this device.</li></ol>
+      <div className="ac"><button type="button" className="btn q" onClick={()=>restoreRef.current&&restoreRef.current.click()}>Restoring a device? Import backup</button></div>
+      <input ref={restoreRef} type="file" accept="application/json,.json" style={{display:"none"}} onChange={e=>{ const f=e.target.files && e.target.files[0]; e.target.value=""; if (f) importBackup(f); }}/>
+      <ToastHost/>
+    </div>
+  </div>;
   return (
-    <div style={{padding:"60px 24px 40px",maxWidth:400,margin:"0 auto"}}>
+    <div className="api-screen" style={{padding:"60px 24px 40px",maxWidth:400,margin:"0 auto"}}>
       <div style={{fontSize:40,marginBottom:16,textAlign:"center"}}>🔑</div>
       <div style={{fontSize:24,fontWeight:800,letterSpacing:-0.5,marginBottom:8,textAlign:"center"}}>Connect Claude AI</div>
       <div style={{fontSize:14,color:C.text2,lineHeight:1.6,marginBottom:32,textAlign:"center"}}>
@@ -1365,7 +1393,7 @@ function FoodAIChat({ apiKey, onAddMeal, onClose, favorites, onSaveFavorite }) {
   };
 
   return (
-    <div style={{position:"fixed",inset:0,background:"rgba(6,13,26,0.96)",backdropFilter:"blur(4px)",WebkitBackdropFilter:"blur(4px)",zIndex:200,display:"flex",flexDirection:"column",maxWidth:430,margin:"0 auto"}}>
+    <div className="food-chat" style={{position:"fixed",inset:0,background:"rgba(6,13,26,0.96)",backdropFilter:"blur(4px)",WebkitBackdropFilter:"blur(4px)",zIndex:200,display:"flex",flexDirection:"column",maxWidth:430,margin:"0 auto"}}>
       {/* Header */}
       <div style={{padding:"52px 20px 16px",background:"rgba(255,255,255,0.05)",backdropFilter:"blur(20px)",WebkitBackdropFilter:"blur(20px)",borderBottom:`1px solid rgba(255,255,255,0.10)`,flexShrink:0}}>
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between"}}>
@@ -1744,8 +1772,8 @@ const habitsForDay=(habits,day={},date=tdk())=>{
   return list.sort((a,b)=>(order.get(a.id)??list.length)-(order.get(b.id)??list.length));
 };
 
-function GoalSheet({ children, onClose, title, returnTo }) {
-  const panel=useRef(null);
+function GoalSheet({ children, onClose, title, returnTo, form }) {
+  const panel=useRef(null),ufc=useUfc();
   const returnFocus=useRef(returnTo||document.activeElement);
   const [viewport,setViewport]=useState(()=>({top:window.visualViewport?.offsetTop||0,height:window.visualViewport?.height||window.innerHeight}));
   useEffect(()=>{
@@ -1771,7 +1799,7 @@ function GoalSheet({ children, onClose, title, returnTo }) {
     window.addEventListener("resize",resize);
     document.addEventListener("keydown",keydown);
     panel.current.addEventListener("focusin",reveal);
-    panel.current.querySelector("button")?.focus({preventScroll:true});
+    (ufc&&form?panel.current:panel.current.querySelector("button"))?.focus({preventScroll:true});
     resize();
     return ()=>{
       cancelAnimationFrame(frame);
@@ -1783,6 +1811,13 @@ function GoalSheet({ children, onClose, title, returnTo }) {
       previous?.focus({preventScroll:true});
     };
   },[]);
+  const closeLabel=title.includes("reminder")?"Close reminder editor":title.includes("habit")?"Close habit editor":"Close goal editor";
+  if(ufc)return ReactDOM.createPortal(<div className="sh" onClick={onClose} style={{top:viewport.top,height:viewport.height}}>
+    <div ref={panel} role="dialog" aria-modal="true" aria-labelledby="goal-sheet-title" className="goal-sheet" tabIndex={form?-1:undefined} onClick={e=>e.stopPropagation()}>
+      <div className="ch"><h2 id="goal-sheet-title" className="d">{title}</h2>{!form&&<button type="button" className="btn q" aria-label={closeLabel} onClick={onClose}>Close</button>}</div>
+      {children}
+    </div>
+  </div>,document.body);
   return ReactDOM.createPortal(<div onClick={onClose} style={{position:"fixed",top:viewport.top,left:0,right:0,height:viewport.height,zIndex:200,background:"rgba(0,0,0,.65)",display:"flex",alignItems:"flex-end",justifyContent:"center",paddingTop:12}}>
     <div ref={panel} role="dialog" aria-modal="true" aria-labelledby="goal-sheet-title" className="goal-sheet" onClick={e=>e.stopPropagation()}>
       <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,marginBottom:12}}><h2 id="goal-sheet-title" className="syne" style={{fontSize:22,fontWeight:800}}>{title}</h2><button type="button" aria-label={title.includes("reminder")?"Close reminder editor":title.includes("habit")?"Close habit editor":"Close goal editor"} onClick={onClose} style={{width:44,height:44,fontSize:24,color:C.text2}}>×</button></div>
@@ -1796,6 +1831,7 @@ function CopyIcon() {
 }
 
 function HabitEditor({ habit, dateKey, planner, onSave, onClose, returnTo }) {
+  const ufc=useUfc();
   const slot=habit?habitSlot(habit,planner[dateKey]):{start:"",end:""};
   const [name,setName]=useState(habit?.name||""),[emoji,setEmoji]=useState(habit?.emoji||"");
   const [scope,setScope]=useState(habit?.scope||"day"),[start,setStart]=useState(slot.start),[end,setEnd]=useState(slot.end);
@@ -1805,30 +1841,248 @@ function HabitEditor({ habit, dateKey, planner, onSave, onClose, returnTo }) {
     if(!validTimeRange(start,end)){setError("End time must be after start time.");return;}
     onSave({name:name.trim(),emoji:emoji.trim()||"🎯",scope,start,end,important,allDays:scope==="everyday"&&allDays});
   };
-  return <GoalSheet title={habit?"Edit habit":"Add habit"} returnTo={returnTo} onClose={onClose}>
+  return <GoalSheet form title={habit?"Edit habit":"Add habit"} returnTo={returnTo} onClose={onClose}>
     <form onSubmit={save}>
-      <label>Habit<input className="planner-title" aria-label="Habit text" value={name} onChange={e=>setName(e.target.value)} placeholder="What would you like to do?" required/></label>
-      <label style={{display:"block",marginTop:12}}>Emoji<input className="planner-title" aria-label="Habit emoji" value={emoji} onChange={e=>setEmoji(e.target.value)} placeholder="🎯" autoComplete="off" spellCheck={false}/></label>
-      <p style={{fontSize:11,color:C.text2,marginTop:6}}>Use any emoji from your keyboard. Leave blank for 🎯.</p>
-      <div role="group" aria-label="Habit scope" style={{display:"flex",gap:8,marginTop:14}}>{[["day","Just today"],["everyday","Every day"]].map(([value,label])=><button key={value} type="button" className="planner-action" aria-pressed={scope===value} onClick={()=>{setScope(value);setAllDays(false);}} style={{flex:1,background:scope===value?"color-mix(in srgb,var(--c-primary) 18%,transparent)":"transparent",borderColor:scope===value?C.accent:C.border2}}>{label}</button>)}</div>
+      <label>{ufc?"What do you want to do?":"Habit"}<input className="planner-title" aria-label="Habit text" value={name} onChange={e=>setName(e.target.value)} placeholder={ufc?"Read 20 pages":"What would you like to do?"} required/></label>
+      {ufc?<UfcIconPicker value={emoji||"🎯"} onChange={setEmoji}/>:<><label style={{display:"block",marginTop:12}}>Emoji<input className="planner-title" aria-label="Habit emoji" value={emoji} onChange={e=>setEmoji(e.target.value)} placeholder="🎯" autoComplete="off" spellCheck={false}/></label>
+      <p style={{fontSize:11,color:C.text2,marginTop:6}}>Use any emoji from your keyboard. Leave blank for 🎯.</p></>}
+      {ufc?<fieldset><legend>Applies to</legend><UfcSeg label="Habit scope" options={[["day","Just today"],["everyday","Every day"]]} value={scope} onChange={v=>{setScope(v);setAllDays(false);}}/></fieldset>:<div role="group" aria-label="Habit scope" style={{display:"flex",gap:8,marginTop:14}}>{[["day","Just today"],["everyday","Every day"]].map(([value,label])=><button key={value} type="button" className="planner-action" aria-pressed={scope===value} onClick={()=>{setScope(value);setAllDays(false);}} style={{flex:1,background:scope===value?"color-mix(in srgb,var(--c-primary) 18%,transparent)":"transparent",borderColor:scope===value?C.accent:C.border2}}>{label}</button>)}</div>}
       <p style={{fontSize:11,color:C.text2,marginTop:8,lineHeight:1.5}}>{scope==="day"?`Only ${reminderDateLabel(dateKey)} — the day you're viewing.`:`Repeats from ${reminderDateLabel(habit?.scope==="everyday"&&habit.startDate?habit.startDate:dateKey)} onward. Completion stays separate for each day.`}</p>
       <TimeFields start={start} end={end} onStart={setStart} onEnd={setEnd} prefix="Habit"/>
       <label style={{display:"flex",alignItems:"center",gap:10,minHeight:44,marginTop:8}}><input type="checkbox" checked={important} onChange={e=>setImportant(e.target.checked)} style={{width:22,height:22,accentColor:"var(--c-primary)"}}/>Important habit · 30 XP (standard: 20 XP)</label>
       {habit&&scope==="everyday"&&<label style={{display:"flex",alignItems:"center",gap:10,minHeight:44,marginTop:10}}><input type="checkbox" aria-label="Apply time to all days" checked={allDays} onChange={e=>setAllDays(e.target.checked)} style={{width:22,height:22,accentColor:"var(--c-primary)"}}/>Apply time to all days</label>}
       {habit&&<p style={{fontSize:11,color:C.text2,marginTop:6,lineHeight:1.5}}>{allDays&&scope==="everyday"?"Replaces this habit's time on all days, including existing day overrides.":`Time changes apply only to ${reminderDateLabel(dateKey)}.`}</p>}
       {error&&<p role="alert" style={{fontSize:12,color:C.red,marginTop:10}}>{error}</p>}
-      <div style={{display:"flex",gap:8,marginTop:14}}><button type="submit" className="planner-action">Save habit</button><button type="button" className="planner-action planner-secondary" onClick={onClose}>Cancel</button></div>
+      {ufc?<div className="ac"><button type="button" className="btn q" onClick={onClose}>Cancel</button><button type="submit" className="btn">Save habit</button></div>:<div style={{display:"flex",gap:8,marginTop:14}}><button type="submit" className="planner-action">Save habit</button><button type="button" className="planner-action planner-secondary" onClick={onClose}>Cancel</button></div>}
     </form>
   </GoalSheet>;
 }
 
+// ── UFC · FIGHT-NIGHT POSTER ────────────────────────────────────────────────
+// The UFC theme renders its own page bodies (each page component has an
+// `if(ufc)` branch) from the approved visual target in mockups/ufc-walkout/
+// (target.html, target/target.css, target/target.js). The data, handlers and
+// sheets are the app's own; only the look comes from the target. Styles live in
+// assets/themes/ufc/theme.css; WebGL shaders and the intro in ufc.js.
+const UFC_A="./assets/themes/ufc/";
+const ufcFx=(k,v)=>window.UFC?.sound?.(k,v);
+const UFC_NAV={home:"#e4000f",fitness:"#1f5bff",habits:"#ff1f3a",supplements:"#00d98b",progress:"#ff7a1a"};
+const UFC_MQ={habits:["El Matador","Georgia","España","Every finished habit earns the rose"],supplements:["Burshi","Dagestan","Up the mountain","Again tomorrow"],fitness:["Rush","柔術","Québec","Kyokushin"],progress:["The Notorious","Dublin","Éire","Double champ"]};
+const UFC_TAPE={habits:["#fff","#e8112d","#fff","#aa151b","#f1bf00","#aa151b"],supplements:["#2e8b57","#2456c4","#d6242a"],progress:["#169b62","#fff","#ff883e"]};
+const UFC_WHO={habits:"ilia",supplements:"islam",fitness:"gsp",progress:"conor"};
+const UFC_ICONS=["📖","🧘","🥊","🌙","📿","🏋️","🏃","💧","🥗","🍳","💊","🧠","✍️","📵","🛏️","🚿","🧹","💼","📞","💰","🎯","🔥","⏰","🤲"];
+const UFC_PILLS=["#f4f1ea","#ffc21f","#ff8a1f","#4aa8ff","#a06bff","#ff5a7a","#35d05c","#38b6ff"];
+const UFC_SYNC={synced:"Synced",syncing:"Syncing",offline:"Offline",error:"Sync issue",signedout:"Sign in"};
+// Presentation only: reads DailySync status, never changes it. Signed-out devices say so instead of "Syncing".
+const ufcSyncState=s=>s.error?"error":s.online===false?"offline":!s.connected&&!s.checkingSession?"signedout":s.message==="Synced"&&!s.pending?"synced":"syncing";
+const ufcDateLine=(d=new Date())=>d.toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"});
+
+function UfcBox() {
+  return <svg className="bx" viewBox="0 0 34 34" aria-hidden="true"><path d="M10 2.5H24L31.5 10V24L24 31.5H10L2.5 24V10Z"/><path className="k" d="M10 17.5L15.5 23L25 12"/></svg>;
+}
+
+// Poster header: date line, giant title (solid behind the fighter, outline in front), flag tape, marquee.
+function UfcHeader({ page, title, meta }) {
+  const mq=UFC_MQ[page],tape=UFC_TAPE[page],who=UFC_WHO[page];
+  const words=mq?Array.from({length:12},()=>mq).flat():[];
+  return <>
+    <header className="top">
+      <div className="meta">{meta}</div>
+      <h1 className="w b d page-title">{title}</h1>
+      {who&&<img className="who" src={UFC_A+who+".webp"} alt="" decoding="async"/>}
+      <div className="w f d" aria-hidden="true">{title}</div>
+    </header>
+    {tape&&<div className="tape" aria-hidden="true">{tape.map((c,i)=><i key={i} style={{background:c}}/>)}</div>}
+    {mq&&<div className="mq" aria-hidden="true"><div>{words.map((t,i)=><React.Fragment key={i}>{t}<b>/</b></React.Fragment>)}</div></div>}
+  </>;
+}
+
+// Synced · Themes · Settings. Sidebar foot on desktop; icons top-right of Home on iPhone.
+function UfcTools({ tools, m }) {
+  if(!tools)return null;
+  const label=UFC_SYNC[tools.state]||"Syncing";
+  return <div className={m?"tools m":"tools"}>
+    <button type="button" className="sy" data-state={tools.state} aria-label={`${label}. Account and sync`} title={tools.title} onClick={tools.onAccount}><i aria-hidden="true"/><span>{label}</span></button>
+    <button type="button" aria-label="Change accent theme" title="Themes" onClick={tools.onTheme}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 100 18c1.4 0 2-.9 2-1.9 0-1.3-1-1.6-1-2.7 0-1 .8-1.6 1.9-1.6H17a4 4 0 004-4C21 6.3 17 3 12 3z"/><circle cx="7.7" cy="11.5" r=".9"/><circle cx="11" cy="7.5" r=".9"/><circle cx="15.8" cy="8.8" r=".9"/></svg><span>Themes</span></button>
+    <button type="button" aria-label="Settings" title="Settings" onClick={tools.onSettings}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg><span>Settings</span></button>
+  </div>;
+}
+
+// rAF loop that runs only while `ref` is on screen and the tab is visible.
+// Reduced motion: a short settle (90 frames, as in the target), then still; poke() redraws.
+function useUfcLoop(ref, draw) {
+  const fn=useRef(draw);fn.current=draw;
+  const api=useRef({poke(){}});
+  useEffect(()=>{
+    const el=ref.current;if(!el)return;
+    let raf=0,vis=true,count=0;const still=_reduceMotion();
+    const loop=ms=>{raf=0;if(!vis||document.hidden)return;fn.current(ms/1000);if(!still||count++<90)raf=requestAnimationFrame(loop);};
+    const kick=()=>{if(!raf&&vis&&!document.hidden)raf=requestAnimationFrame(loop);};
+    api.current.poke=()=>{count=0;kick();};
+    const io=new IntersectionObserver(([e])=>{vis=e.isIntersecting;kick();},{rootMargin:"40px"});io.observe(el);
+    document.addEventListener("visibilitychange",kick);kick();
+    return ()=>{cancelAnimationFrame(raf);io.disconnect();document.removeEventListener("visibilitychange",kick);};
+  },[]);
+  return api.current;
+}
+
+// Arena light beams behind the Home header; the beams lean toward the pointer.
+function UfcArena() {
+  const cv=useRef(null),g=useRef(null),mx=useRef(.5);
+  useEffect(()=>{
+    g.current=window.UFC?.gl?.(cv.current,window.UFC.SHADERS.arena)||null;
+    const mv=e=>{mx.current=e.clientX/innerWidth;};
+    addEventListener("pointermove",mv,{passive:true});
+    return ()=>{removeEventListener("pointermove",mv);g.current?.lose();};
+  },[]);
+  useUfcLoop(cv,t=>g.current?.draw({mx:mx.current},t));
+  return <canvas ref={cv} aria-hidden="true"/>;
+}
+
+// The Octagon ring is the XP meter: fill and white dot from real XP; tweens on every change;
+// on level-up it completes, flashes once and restarts from zero.
+const UFC_OCT_PATH="M110 8H152L212 68V152L152 212H68L8 152V68L68 8Z";
+function UfcOct({ xp }) {
+  const level=xp?.level||1,cur=xp?.current||0,req=xp?.required||120,v=Math.max(0,Math.min(1,cur/req));
+  const wrap=useRef(null),fi=useRef(null),tip=useRef(null),tp=useRef(0),raf=useRef(0),timer=useRef(0),last=useRef(null);
+  useEffect(()=>()=>{cancelAnimationFrame(raf.current);clearTimeout(timer.current);},[]);
+  useEffect(()=>{
+    const path=fi.current;if(!path)return;
+    const L=path.getTotalLength();path.style.strokeDasharray=L;
+    const set=k=>{path.style.strokeDashoffset=L*(1-k);const q=path.getPointAtLength(L*Math.max(0,Math.min(1,k)));tip.current.setAttribute("cx",q.x);tip.current.setAttribute("cy",q.y);};
+    const tween=(to,ms,done)=>{
+      cancelAnimationFrame(raf.current);clearTimeout(timer.current);
+      if(_reduceMotion()){tp.current=to;set(to);done?.();return;}
+      const from=tp.current,t0=performance.now();
+      const step=t=>{const k=Math.min(1,(t-t0)/ms),e=1-(1-k)**3;tp.current=from+(to-from)*e;set(tp.current);if(k<1)raf.current=requestAnimationFrame(step);else done?.();};
+      raf.current=requestAnimationFrame(step);
+    };
+    const prev=last.current;last.current={level,v};
+    if(prev&&level>prev.level){
+      tween(1,500,()=>{const el=wrap.current;el?.classList.remove("flash");void el?.offsetWidth;el?.classList.add("flash");ufcFx("ding",.6);
+        timer.current=setTimeout(()=>{tp.current=0;set(0);tween(v,900);},_reduceMotion()?0:450);});
+    } else tween(v,900);
+  },[level,v]);
+  return <div className="lvl">
+    <div ref={wrap} className="oct" role="progressbar" aria-label={`XP toward level ${level+1}`} aria-valuemin={0} aria-valuemax={req} aria-valuenow={cur}>
+      <svg viewBox="0 0 220 220" aria-hidden="true"><path className="tr" d={UFC_OCT_PATH}/><path ref={fi} className="fi" d={UFC_OCT_PATH}/><circle ref={tip} className="tip" r="8" cx="110" cy="8"/></svg>
+      <div className="n"><b className="d">{level}</b></div>
+    </div>
+    <div><div className="d xp"><span className="num">{cur}</span> <span>/ {req} XP</span></div><p>{Math.max(0,req-cur)} XP to level {level+1}</p></div>
+  </div>;
+}
+
+// One live sky across the five prayers. Colours ease toward the prayer being read.
+const UFC_SKY={Fajr:["#1c2a63","#8e5a94","#ff9a5c","#ffb168",.215,.2,0,.9,-.14],Dhuhr:["#0b57c2","#3f97ee","#a9dcff","#fff3cf",.32,.8,0,.55],Asr:["#1f63b5","#7fb0d8","#ffdf9a","#ffd27a",.55,.52,0,.75],Maghrib:["#2a1650","#c22f5e","#ff6a1f","#ff7a2a",.765,.19,0,1,.42],Isha:["#02040f","#0a1233","#1d2a5c","#24305e",.9,-.3,1,.35]};
+const ufcSkyPal=k=>{const v=UFC_SKY[k]||UFC_SKY.Isha,X=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);return {k,z:X(v[0]),m:X(v[1]),o:X(v[2]),s:X(v[3]),x:v[4],y:v[5],st:v[6],cl:v[7],from:v[8]};};
+function UfcSky({ items, shown, onHover, onPick, msg }) {
+  const cv=useRef(null),g=useRef(null),cur=useRef(null),tgt=useRef(null);
+  if(!cur.current){tgt.current=ufcSkyPal(shown);cur.current={...tgt.current};}
+  useEffect(()=>{g.current=window.UFC?.gl?.(cv.current,window.UFC.SHADERS.sky)||null;return ()=>g.current?.lose();},[]);
+  const loop=useUfcLoop(cv,t=>{
+    const c=cur.current,p=tgt.current,k=.045;
+    for(const q of["z","m","o","s"])c[q]=c[q].map((v,i)=>v+(p[q][i]-v)*k*1.5);
+    for(const q of["x","y","st","cl"])c[q]+=(p[q]-c[q])*k*(q==="y"?.75:1.3);
+    g.current?.draw({z:c.z,m:c.m,o:c.o,s:c.s,x:c.x,y:c.y,st:c.st,cl:c.cl},t);
+  });
+  useEffect(()=>{if(tgt.current.k===shown)return;const p=ufcSkyPal(shown);if(p.from!==undefined){cur.current.y=p.from;cur.current.x=p.x;}tgt.current=p;loop.poke();},[shown]);
+  return <div className="sky" onPointerLeave={()=>onHover(null)}>
+    <canvas ref={cv} aria-hidden="true"/>
+    {msg?<p className="sk-msg">{msg}</p>:items.map(p=><button key={p.key} type="button" className={p.key===shown?"prayer-card at":"prayer-card"} data-prayer={p.key.toLowerCase()} aria-pressed={p.prayed} aria-label={`Mark ${p.name} ${p.prayed?"incomplete":"complete"}, ${p.time}`}
+      onPointerEnter={()=>onHover(p.key)} onPointerDown={()=>onHover(p.key)} onFocus={()=>onHover(p.key)} onBlur={()=>onHover(null)} onClick={()=>onPick(p.key)}>
+      <span className="ck" aria-hidden="true"/><b className="d">{p.name}</b><span className="t num">{p.time}</span>
+    </button>)}
+  </div>;
+}
+
+// Energy dial: needle, colour and panel light follow hover and touch, then return to the saved choice.
+const UFC_E=[["Low","#ff3b30"],["Tired","#ff8a1f"],["Okay","#ffd21f"],["Good","#35d05c"],["Peak","#00ff66"]];
+const ufcPt=(r,g)=>[160+r*Math.sin(g*Math.PI/180),150-r*Math.cos(g*Math.PI/180)].map(n=>n.toFixed(1)).join(",");
+const UFC_TICKS=Array.from({length:31},(_,i)=>{const g=-90+i*6;return `M${ufcPt(108,g)}L${ufcPt(i%5?102:95,g)}`;}).join("");
+function UfcEnergy({ value, onPick }) {
+  const [hover,setHover]=useState(0);
+  const i=(hover||value||0)-1,col=i<0?null:UFC_E[i][1];
+  return <div className="en home-energy" data-energy={value||undefined} style={{"--e":col||"transparent"}}>
+    <div className="ch"><h2 className="d">Energy</h2><span className="d" style={{color:col||"var(--dim)"}}>{i<0?"Not set":UFC_E[i][0]}</span></div>
+    <svg className="dial" viewBox="0 0 320 172" aria-hidden="true">
+      <g fill="none" strokeWidth="22">{UFC_E.map((e,j)=><path key={j} stroke={e[1]} d={`M${ufcPt(128,-90+j*36+1.5)}A128 128 0 0 1 ${ufcPt(128,-54+j*36-1.5)}`} style={{opacity:j===i?1:.28,filter:j===i?`drop-shadow(0 0 10px ${e[1]})`:"none",transition:".3s"}}/>)}</g>
+      <path d={UFC_TICKS} stroke="#fff6"/>
+      <g className="nd" style={{transform:`rotate(${i<0?-90:-72+i*36}deg)`}}><path d="M155 150L160 34L165 150Z" fill="#fff"/></g>
+      <circle cx="160" cy="150" r="11" fill="#fff"/>
+    </svg>
+    <div className="ens" role="group" aria-label="Today's energy">{UFC_E.map((e,j)=><button key={j} type="button" className="mood-choice" data-level={j+1} aria-pressed={value===j+1} style={{"--k":e[1]}}
+      onPointerEnter={()=>setHover(j+1)} onPointerDown={()=>setHover(j+1)} onPointerLeave={()=>setHover(0)} onFocus={()=>setHover(j+1)} onBlur={()=>setHover(0)} onClick={()=>onPick(j+1)}>{e[0]}</button>)}</div>
+  </div>;
+}
+
+// Bottles: water sloshes on a spring inside the rendered bottle's own mask.
+function UfcBottles({ count, goal, onSet }) {
+  const box=useRef(null),st=useRef(null),n=useRef(count);n.current=count;
+  if(!st.current){const bi=new Image(),bm=new Image();bi.src=UFC_A+"art/home/bottle.webp";bm.src=UFC_A+"art/home/bottle-mask.webp";st.current={bi,bm,B:Array.from({length:goal},(_,i)=>({l:i<count?1:0,a:0,w:0,tilt:0,tw:0,last:null}))};}
+  const loop=useUfcLoop(box,t=>{
+    const {bi,bm,B}=st.current;if(!bi.complete||!bm.complete||!bi.naturalWidth)return;
+    B.forEach((o,i)=>{
+      if(!o.g)return;
+      o.l+=((i<n.current?1:0)-o.l)*.055;o.w+=-o.a*.05-o.w*.045+(o.tw-o.tilt)*-.03;o.a+=o.w;o.a=Math.max(-.6,Math.min(.6,o.a));o.tilt+=(o.tw-o.tilt)*.12;
+      const f=o.off.getContext("2d");f.globalCompositeOperation="source-over";f.clearRect(0,0,224,524);
+      const L=495-o.l*310,k=1.75,ox=112-100*k,oy=-105;
+      if(o.l>.01){
+        [["#1479c9",.6,0],["#38b6ff",1,1.6]].forEach(([c,al,ph],j)=>{const gr=f.createLinearGradient(0,L,0,510);gr.addColorStop(0,j?"#7fd6ff":"#2f9be6");gr.addColorStop(.25,c);gr.addColorStop(1,j?"#0a5fb0":"#083f7a");f.fillStyle=gr;f.globalAlpha=al;f.beginPath();f.moveTo(0,524);for(let x=0;x<=224;x+=8)f.lineTo(x,L+(x-112)*(o.a-o.tilt)*.9+Math.sin(x*.045+t*3+ph)*(2+Math.abs(o.w)*60));f.lineTo(224,524);f.fill();});
+        f.globalAlpha=.5;f.fillStyle="#fff";for(let b=0;b<9;b++){const s=(t*(.16+b*.02)+b*.37)%1,y=500-s*(500-L);f.beginPath();f.arc(80+((b*37)%66)+Math.sin(t*2+b)*4,y,1.5+b%3,0,7);f.fill();}
+      }
+      f.globalAlpha=1;f.globalCompositeOperation="destination-in";f.drawImage(bm,ox,oy,200*k,426*k);
+      const g=o.g;g.clearRect(0,0,224,524);g.save();g.translate(112,470);g.rotate(o.tilt);g.translate(-112,-470);g.drawImage(o.off,0,0);g.drawImage(bi,ox,oy,200*k,426*k);g.restore();
+    });
+  });
+  const seen=useRef(count);
+  useEffect(()=>{if(seen.current!==count){seen.current=count;st.current.B.forEach(o=>o.w+=.16);loop.poke();}},[count]);
+  useEffect(()=>{const {bi,bm}=st.current;bi.onload=bm.onload=()=>loop.poke();},[]);
+  return <div className="bots" ref={box}>{st.current.B.map((o,i)=><button key={i} type="button" className="water-bottle" data-filled={i<count} aria-label={`Bottle ${i+1}`} aria-pressed={i<count}
+    onPointerMove={e=>{if(o.last!==null)o.w+=(e.clientX-o.last)*.012;o.last=e.clientX;const r=e.currentTarget.getBoundingClientRect();o.tw=((e.clientX-r.left)/r.width-.5)*.3;loop.poke();}}
+    onPointerLeave={()=>{o.tw=0;o.last=null;}} onClick={()=>onSet(count===i+1?i:i+1)}>
+    <canvas width="224" height="524" ref={el=>{if(el&&o.v!==el){o.v=el;o.g=el.getContext("2d");o.off=document.createElement("canvas");o.off.width=224;o.off.height=524;}}}/>
+  </button>)}</div>;
+}
+
+// Icon picker: the chosen icon (type any emoji) and a grid of common ones. Saved in the habit's emoji field.
+function UfcIconPicker({ value, onChange }) {
+  const id=React.useId();
+  return <div className="icw">
+    <label htmlFor={id}>Icon</label>
+    <div className="icp"><input id={id} type="text" aria-label="Chosen icon, type any emoji" value={value} onChange={e=>onChange(e.target.value)} autoComplete="off" spellCheck={false}/>
+      <div className="icg">{UFC_ICONS.map(i=><button key={i} type="button" aria-label={`Use ${i}`} aria-pressed={value===i} onClick={()=>onChange(i)}>{i}</button>)}</div></div>
+  </div>;
+}
+function UfcIconSheet({ value, onSave, onClose, returnTo }) {
+  const [v,setV]=useState(value||"🎯");
+  return <GoalSheet form title="Choose icon" returnTo={returnTo} onClose={onClose}>
+    <UfcIconPicker value={v} onChange={setV}/>
+    <div className="ac"><button type="button" className="btn q" onClick={onClose}>Cancel</button><button type="button" className="btn" onClick={()=>onSave(v.trim()||"🎯")}>Use this icon</button></div>
+  </GoalSheet>;
+}
+
+// Segmented control in the target's style (aria-pressed buttons).
+function UfcSeg({ label, options, value, onChange, className="" }) {
+  return <div className={"seg "+className} role="group" aria-label={label} style={{gridTemplateColumns:`repeat(${options.length},1fr)`}}>
+    {options.map(([v,l])=><button key={String(v)} type="button" aria-pressed={value===v} onClick={()=>onChange(v)}>{l}</button>)}
+  </div>;
+}
+
+// Small "more" sheet for row actions on touch screens.
+function UfcActions({ title, actions, onClose, returnTo }) {
+  return <GoalSheet title={title} returnTo={returnTo} onClose={onClose}>
+    <div className="acts">{actions.filter(Boolean).map(a=><button key={a.label} type="button" className="btn q" disabled={a.disabled} onClick={()=>{onClose();a.run();}}>{a.label}</button>)}</div>
+  </GoalSheet>;
+}
+
 function HabitSection({ habits, setHabits, habitChecked, setHabitChecked, dateKey=tdk(), planner, setPlanner, onCopy }) {
+  const ufc=useUfc();
   const today = dateKey;
-  const [editor,setEditor]=useState(null),[deleting,setDeleting]=useState(null);
+  const [editor,setEditor]=useState(null),[deleting,setDeleting]=useState(null),[more,setMore]=useState(null),[iconFor,setIconFor]=useState(null);
   const scheduled=h=>habitSlot(h,planner?.[today]);
   const open=(habit,trigger)=>setEditor({habit,trigger});
-  const save=draft=>{
-    const existing=editor.habit,id=existing?.id||crypto.randomUUID();
+  const saveFor=(existing,draft)=>{
+    const id=existing?.id||crypto.randomUUID();
     const item={...(existing||{}),id,name:draft.name,emoji:draft.emoji,scope:draft.scope,important:draft.important,color:existing?.color||C.violet,startTime:!existing||draft.allDays?draft.start:existing.startTime||"",endTime:!existing||draft.allDays?draft.end:existing.endTime||""};
     if(draft.scope==="day"){item.date=today;delete item.startDate;delete item.endDate;delete item.history;}
     else {delete item.date;if(existing?.scope!=="everyday"){item.startDate=today;delete item.endDate;}}
@@ -1855,9 +2109,13 @@ function HabitSection({ habits, setHabits, habitChecked, setHabitChecked, dateKe
     });
     setEditor(null);haptic();playCue("save");
   };
+  const save=draft=>saveFor(editor.habit,draft);
+  // UFC icon picker on the row: same save path as Edit habit, only the emoji changes.
+  const saveIcon=(h,emoji)=>{const slot=scheduled(h);saveFor(h,{name:h.name,emoji,scope:h.scope||"day",start:slot.start,end:slot.end,important:!!h.important,allDays:false});};
 
-  const toggle = (id) => {
-    haptic();playCue(habitChecked[today]?.[id]?"select":"complete");
+  const toggle = (id, e) => {
+    const was=!!habitChecked[today]?.[id];
+    haptic();playCue(was?"select":"complete");
     setHabitChecked(prev => {
       const day = prev[today] || {};
       return { ...prev, [today]: { ...day, [id]: !day[id] } };
@@ -1891,9 +2149,44 @@ function HabitSection({ habits, setHabits, habitChecked, setHabitChecked, dateKe
   const allDone = list.length > 0 && list.every(h => todayChecked[h.id]);
   const slots=list.map(scheduled).filter(t=>t.start&&t.end&&validTimeRange(t.start,t.end)).map(t=>[timeMinutes(t.start),timeMinutes(t.end)]);
   const overlap=slots.some((s,i)=>slots.slice(0,i).some(p=>p[0]<s[1]&&s[0]<p[1]));
+  const sheets=<>
+      {editor&&<HabitEditor habit={editor.habit} dateKey={today} planner={planner} returnTo={editor.trigger} onSave={save} onClose={()=>setEditor(null)}/>}
+      {deleting&&<GoalSheet form title="Delete habit" returnTo={deleting.trigger} onClose={()=>setDeleting(null)}><p style={{fontSize:13,color:C.text2,marginBottom:12}}>Remove “{deleting.habit.name}” only on {reminderDateLabel(today)}, or from that day onward? Earlier days and their XP stay saved.</p><div className={ufc?"acts":undefined} style={ufc?undefined:{display:"grid",gap:8}}><button className={ufc?"btn q":"planner-action"} onClick={()=>removeHabit(false)}>Delete for today only</button><button className={ufc?"btn q":"planner-action"} style={ufc?undefined:{color:C.red,borderColor:C.red,background:"color-mix(in srgb,var(--c-bad) 12%,transparent)"}} onClick={()=>removeHabit(true)}>Delete from today onward</button><button className={ufc?"btn q":"planner-action planner-secondary"} onClick={()=>setDeleting(null)}>Cancel</button></div></GoalSheet>}
+  </>;
+  if(ufc){
+    const now=tdk(),d=new Date(today+"T12:00:00"),sameWeek=weekStartKey(today)===weekStartKey(now);
+    const head=today===now?"Today":sameWeek?DAYS_L[d.getDay()]:d.toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"});
+    const doneN=list.filter(h=>todayChecked[h.id]).length;
+    const move=(i,dir)=>{const next=[...list];const [x]=next.splice(i,1);next.splice(i+dir,0,x);reorder(next);haptic(12);};
+    return <section className="daily-habits" aria-label="Habits">
+      <div className="h"><h2 className="d"><span>{head}</span> <span style={{color:"var(--c)"}}>{doneN}/{list.length}</span></h2><button type="button" className="btn" onClick={e=>open(null,e.currentTarget)}>Add habit</button></div>
+      {overlap&&<p className="s" style={{margin:"0 0 10px"}}>Some habit times overlap.</p>}
+      {list.length===0&&<p className="s empty">No habits for this day yet. Add one to get started.</p>}
+      {list.map((h,i)=>{
+        const done=!!todayChecked[h.id],slot=scheduled(h),streak=habitStreak(h.id,habitChecked);
+        const stop=e=>e.stopPropagation();
+        return <div key={h.id} ref={el=>rowEls.current[i]=el} className={"r habit-row"+(done?" on":"")} data-done={done} style={rowStyle(i)} onClick={e=>toggle(h.id,e)}>
+          <button type="button" className="hit habit-check" aria-label={`Mark ${h.name}`} aria-pressed={done}><UfcBox/></button>
+          <button type="button" className="ic" aria-label={`Change icon for ${h.name}`} onClick={e=>{stop(e);setIconFor({habit:h,trigger:e.currentTarget});}}>{h.emoji||"🎯"}</button>
+          <span className="nm d"><span className="ra" onClick={stop}>{handle(i,h.name)}<button type="button" className="habit-edit" aria-label={`Edit habit ${h.name}`} onClick={e=>open(h,e.currentTarget)}>Edit</button><button type="button" aria-label={`Copy ${h.name}`} onClick={()=>onCopy?.(h,slot)}>Copy</button><button type="button" className="habit-remove" aria-label={`Remove ${h.name}`} onClick={e=>setDeleting({habit:h,trigger:e.currentTarget})}>Delete</button></span>{h.name}</span>
+          <button type="button" className="tm num habit-time" aria-label={`Edit time for ${h.name}`} onClick={e=>{stop(e);open(h,e.currentTarget);}}>{slot.start||slot.end?ufcTimeRange(slot.start,slot.end):"Any time"}</button>
+          <span className="st">{done?"Done":streak>0?`${streak} ${streak===1?"day":"days"}`:"Start it"}</span>
+          <button type="button" className="more" aria-label={`More actions for ${h.name}`} onClick={e=>{stop(e);setMore({habit:h,i,slot,trigger:e.currentTarget});}}>⋯</button>
+        </div>;
+      })}
+      {more&&<UfcActions title={more.habit.name} returnTo={more.trigger} onClose={()=>setMore(null)} actions={[
+        {label:"Edit habit and time",run:()=>open(more.habit,more.trigger)},
+        onCopy&&{label:"Copy",run:()=>onCopy(more.habit,more.slot)},
+        {label:"Move up",disabled:more.i===0,run:()=>move(more.i,-1)},
+        {label:"Move down",disabled:more.i>=list.length-1,run:()=>move(more.i,1)},
+        {label:"Delete",run:()=>setDeleting({habit:more.habit,trigger:more.trigger})}]}/>}
+      {iconFor&&<UfcIconSheet value={iconFor.habit.emoji} returnTo={iconFor.trigger} onClose={()=>setIconFor(null)} onSave={emoji=>{saveIcon(iconFor.habit,emoji);setIconFor(null);}}/>}
+      {sheets}
+    </section>;
+  }
   return (
     <div className="daily-habits" style={{margin:"12px 20px 0"}}>
-      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,marginBottom:10}}><div><h2 style={{fontSize:16,fontWeight:800,color:C.text}}>Daily Habits</h2><div style={{fontSize:11,color:C.text2,marginTop:4}}>{reminderDateLabel(today)} · {list.filter(h=>todayChecked[h.id]).length}/{list.length} complete</div></div><button className="planner-action" onClick={e=>open(null,e.currentTarget)}>+ Add habit</button></div>
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,marginBottom:10}}><div><h2 className="sect-heading" style={{fontSize:16,fontWeight:800,color:C.text}}>Daily Habits</h2><div className="sect-label" style={{fontSize:11,color:C.text2,marginTop:4}}>{reminderDateLabel(today)} · {list.filter(h=>todayChecked[h.id]).length}/{list.length} complete</div></div><button className="planner-action" onClick={e=>open(null,e.currentTarget)}>+ Add habit</button></div>
       {overlap&&<p style={{fontSize:11,color:C.amber,marginBottom:8}}>Some habit times overlap.</p>}
       <div className="habit-list" style={{background:"color-mix(in srgb,var(--bg-1) 94%,transparent)",border:`1px solid ${allDone?"color-mix(in srgb, var(--c-good) 30%, transparent)":C.border}`,borderRadius:20,overflow:"hidden",boxShadow:allDone?"0 0 24px color-mix(in srgb, var(--c-good) 12%, transparent),inset 0 1px 0 rgba(255,255,255,0.07)":"0 8px 32px rgba(0,0,0,0.4),inset 0 1px 0 rgba(255,255,255,0.07)",transition:"border-color 0.4s,box-shadow 0.4s"}}>
         {list.length === 0 && (
@@ -1905,10 +2198,10 @@ function HabitSection({ habits, setHabits, habitChecked, setHabitChecked, dateKe
           const streak = habitStreak(h.id, habitChecked);
           return (
             <React.Fragment key={h.id}><div
-              ref={el=>rowEls.current[i]=el}
+              ref={el=>rowEls.current[i]=el} className="habit-row" data-done={done}
               style={{display:"flex",alignItems:"center",gap:12,padding:"13px 16px",borderBottom:i<list.length-1?`1px solid rgba(255,255,255,0.07)`:"none",background:done?"color-mix(in srgb, var(--c-good) 6%, transparent)":"rgba(255,255,255,0.01)",...rowStyle(i)}}>
               {handle(i,h.name)}
-              <button aria-label={`Mark ${h.name}`} aria-pressed={done} onClick={()=>toggle(h.id)} style={{position:"relative",width:44,height:44,borderRadius:"50%",flexShrink:0,border:`2px solid ${done?"var(--c-primary)":C.border2}`,background:done?"color-mix(in srgb, var(--c-primary) 13%, transparent)":"transparent",display:"flex",alignItems:"center",justifyContent:"center",fontSize:16,transition:"all 0.25s",animation:done?"habitCheck 0.35s ease":undefined,boxShadow:done?"0 0 14px color-mix(in srgb, var(--c-primary) 40%, transparent)":undefined}}>
+              <button className="habit-check" aria-label={`Mark ${h.name}`} aria-pressed={done} onClick={e=>toggle(h.id,e)} style={{position:"relative",width:44,height:44,borderRadius:"50%",flexShrink:0,border:`2px solid ${done?"var(--c-primary)":C.border2}`,background:done?"color-mix(in srgb, var(--c-primary) 13%, transparent)":"transparent",display:"flex",alignItems:"center",justifyContent:"center",fontSize:16,transition:"all 0.25s",animation:done?"habitCheck 0.35s ease":undefined,boxShadow:done?"0 0 14px color-mix(in srgb, var(--c-primary) 40%, transparent)":undefined}}>
                 {done ? <>
                   <span aria-hidden="true" style={{position:"absolute",inset:-3,borderRadius:"50%",border:"2px solid var(--c-primary)",animation:"checkRipple 0.55s cubic-bezier(0.22,1,0.36,1) forwards"}}/>
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--c-primary)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5" style={{strokeDasharray:26,strokeDashoffset:26,animation:"checkDraw 0.4s cubic-bezier(0.22,1,0.36,1) 0.05s forwards"}}/></svg>
@@ -1916,12 +2209,12 @@ function HabitSection({ habits, setHabits, habitChecked, setHabitChecked, dateKe
               </button>
               <div style={{flex:1,minWidth:0}}>
                 <div style={{fontSize:14,fontWeight:600,color:done?C.text3:C.text,transition:"all 0.25s",overflowWrap:"anywhere"}}>{done&&<span aria-hidden="true" style={{marginRight:6}}>{h.emoji||"🎯"}</span>}<span style={{textDecoration:done?"line-through":"none"}}>{h.name}</span></div>
-                <div style={{display:"flex",alignItems:"center",gap:4}}><button aria-label={`Edit time for ${h.name}`} onClick={e=>open(h,e.currentTarget)} style={{fontSize:11,color:C.text2,minHeight:44,padding:"5px 0",textAlign:"left"}}>{slot.start||slot.end?timeRange(slot.start,slot.end):"＋ Set time"}</button><button className="planner-secondary" aria-label={`Copy habit ${h.name}`} title="Copy habit" onClick={()=>onCopy(h,slot)} style={{minWidth:44,minHeight:44,flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center",padding:6}}><CopyIcon/></button></div>
+                <div style={{display:"flex",alignItems:"center",gap:4}}><button className="habit-time" aria-label={`Edit time for ${h.name}`} onClick={e=>open(h,e.currentTarget)} style={{fontSize:11,color:C.text2,minHeight:44,padding:"5px 0",textAlign:"left"}}>{slot.start||slot.end?timeRange(slot.start,slot.end):"＋ Set time"}</button><button className="planner-secondary habit-copy" aria-label={`Copy habit ${h.name}`} title="Copy habit" onClick={()=>onCopy(h,slot)} style={{minWidth:44,minHeight:44,flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center",padding:6}}><CopyIcon/></button></div>
                 <div style={{fontSize:10,color:C.text2}}>{h.scope==="everyday"?"Every day":`Only ${reminderDateLabel(today)}`}</div>
-                {streak > 0 && <div style={{fontSize:11,color:C.amber,fontWeight:700,marginTop:1}}>🔥 {streak} {streak===1?"day":"days"}</div>}
+                {streak > 0 && <div className="habit-streak" style={{fontSize:11,color:C.amber,fontWeight:700,marginTop:1}}>{"🔥 "}{streak} {streak===1?"day":"days"}</div>}
               </div>
-              <div style={{display:"flex",flexDirection:"column",flexShrink:0}}><button aria-label={`Edit habit ${h.name}`} onClick={e=>open(h,e.currentTarget)} style={{minWidth:44,minHeight:44,fontSize:11,color:C.text2}}>Edit</button>
-              <button aria-label={`Remove ${h.name}`} onClick={e=>setDeleting({habit:h,trigger:e.currentTarget})} style={{color:C.text3,fontSize:16,minWidth:44,minHeight:44,padding:"4px 6px",flexShrink:0,opacity:0.5}}>×</button></div>
+              <div style={{display:"flex",flexDirection:"column",flexShrink:0}}><button className="habit-edit" aria-label={`Edit habit ${h.name}`} onClick={e=>open(h,e.currentTarget)} style={{minWidth:44,minHeight:44,fontSize:11,color:C.text2}}>Edit</button>
+              <button className="habit-remove" aria-label={`Remove ${h.name}`} onClick={e=>setDeleting({habit:h,trigger:e.currentTarget})} style={{color:C.text3,fontSize:16,minWidth:44,minHeight:44,padding:"4px 6px",flexShrink:0,opacity:0.5}}>×</button></div>
             </div>
             </React.Fragment>
           );
@@ -1929,8 +2222,7 @@ function HabitSection({ habits, setHabits, habitChecked, setHabitChecked, dateKe
 
 
       </div>
-      {editor&&<HabitEditor habit={editor.habit} dateKey={today} planner={planner} returnTo={editor.trigger} onSave={save} onClose={()=>setEditor(null)}/>}
-      {deleting&&<GoalSheet title="Delete habit" returnTo={deleting.trigger} onClose={()=>setDeleting(null)}><p style={{fontSize:13,color:C.text2,marginBottom:12}}>Remove “{deleting.habit.name}” only on {reminderDateLabel(today)}, or from that day onward? Earlier days and their XP stay saved.</p><div style={{display:"grid",gap:8}}><button className="planner-action" onClick={()=>removeHabit(false)}>Delete for today only</button><button className="planner-action" style={{color:C.red,borderColor:C.red,background:"color-mix(in srgb,var(--c-bad) 12%,transparent)"}} onClick={()=>removeHabit(true)}>Delete from today onward</button><button className="planner-action planner-secondary" onClick={()=>setDeleting(null)}>Cancel</button></div></GoalSheet>}
+      {sheets}
     </div>
   );
 }
@@ -2079,7 +2371,7 @@ function XPPanel({ xp, celebration }) {
   </section>;
 }
 
-function HomePage({ meals, usage, supps, suppChecked, setPage, scrollY=0, bwLog, setShowBwModal, setShowThemeSheet, setShowBackupSheet, water, setWater, energy, setEnergy, prayerChecked={}, setPrayerChecked, dayOverrides={}, xp, xpCelebration }) {
+function HomePage({ meals, usage, supps, suppChecked, setPage, scrollY=0, bwLog, setShowBwModal, setShowThemeSheet, setShowBackupSheet, water, setWater, energy, setEnergy, prayerChecked={}, setPrayerChecked, dayOverrides={}, xp, xpCelebration, tools }) {
   const today = new Date(); today.setHours(0,0,0,0);
   const dKey = tdk();
   const info = effDayInfo(today, dayOverrides);
@@ -2105,7 +2397,18 @@ function HomePage({ meals, usage, supps, suppChecked, setPage, scrollY=0, bwLog,
   const BOTTLE_GOAL = 3;
   const wCount = water.days?.[dKey] ?? (water.date===dKey ? water.count : 0);
   const recordWater = count=>setWater(prev=>({...prev,date:dKey,count,days:{...(prev.days||{}),[dKey]:count}}));
-  const addWater = ()=>{playCue(wCount>=BOTTLE_GOAL?"select":"water");recordWater(wCount>=BOTTLE_GOAL?0:wCount+1);};
+  const ufc=useUfc();
+  const [skyHover,setSkyHover]=useState(null),[skySel,setSkySel]=useState(null);
+  const [bAnim,setBAnim]=useState(null),bTimer=useRef(null);
+  // UFC: bottles pour in (overshoot, settle, splash), drain on undo, and clink on the third.
+  const ufcWater=next=>{
+    const fx=k=>window.DailyAudio?.fx?.(k);clearTimeout(bTimer.current);
+    if(next<wCount){setBAnim({from:next,to:wCount,kind:"drain",id:Date.now()});fx("drain");haptic(8);}
+    else{setBAnim({from:wCount,to:next,kind:next>=BOTTLE_GOAL?"clink":"fill",id:Date.now()});fx("pour");haptic(10);setTimeout(()=>fx("splash"),430);if(next>=BOTTLE_GOAL)setTimeout(()=>{fx("clink");haptic([10,40,10,40,14]);},640);}
+    bTimer.current=setTimeout(()=>setBAnim(null),next>=BOTTLE_GOAL&&next>wCount?1500:1000);
+  };
+  useEffect(()=>()=>clearTimeout(bTimer.current),[]);
+  const addWater = ()=>{const next=wCount>=BOTTLE_GOAL?0:wCount+1;if(ufc)ufcWater(next);else playCue(wCount>=BOTTLE_GOAL?"select":"water");recordWater(next);};
   const eScore = energy[dKey];
   const E_LABELS = ["Low","Tired","Okay","Good","Peak"];
   const E_COLORS = [C.red,C.amber,C.text2,C.green,C.accent];
@@ -2147,25 +2450,65 @@ function HomePage({ meals, usage, supps, suppChecked, setPage, scrollY=0, bwLog,
   const todayPrayed = (prayerChecked && prayerChecked[dKey]) || {};
   const togglePrayer = (k)=> { haptic();playCue(todayPrayed[k]?"select":"complete"); setPrayerChecked && setPrayerChecked(prev=>({...prev,[dKey]:{...(prev[dKey]||{}),[k]:!((prev[dKey]||{})[k])}})); };
 
+  const pickEnergy=n=>{haptic();if(ufc)ufcFx("needle",.7);else playCue("select");setEnergy(e=>{const next={...e};if(next[dKey]===n)delete next[dKey];else next[dKey]=n;return next;});};
+
+  if(ufc){
+    const items=prayerList.map(p=>({key:p.key,name:p.name,time:formatTime12(prayers[p.key.toLowerCase()]||prayers[p.key]),prayed:!!todayPrayed[p.key]}));
+    const shownKey=skyHover||skySel||currentPrayerKey||"Isha",shown=items.find(p=>p.key===shownKey);
+    const wxLine=wx&&!wx.error?`${wx.temp}° and ${WX_LABEL(wx.code).toLowerCase()}, UV ${wx.uvMax}${wx.uvWindow?`, peak ${wx.uvWindow}`:""}`:wx?.error?"Weather unavailable":"Loading weather…";
+    const clock=`${nowTime.getHours()%12||12}:${String(nowTime.getMinutes()).padStart(2,"0")} ${nowTime.getHours()>=12?"PM":"AM"}`;
+    const q=getQuote();
+    return <div className="ufc-ui home-layout" data-ufc="home">
+      <header className="top hero">
+        <UfcArena/>
+        <div className="meta">{DAYS_L[today.getDay()]}, {MONTHS_L[today.getMonth()]} {today.getDate()} · {clock}<br/><span style={{fontWeight:500}}>{wxLine}</span></div>
+        <h1 className="w b d hero-title">Ish</h1>
+        <UfcOct xp={xp}/>
+        <img src={UFC_A+"logo.webp"} alt="UFC"/>
+        <UfcTools tools={tools} m/>
+      </header>
+      <div className="wrap">
+        <div className="ph"><h2 className="d">Prayer times</h2>{shown&&<p className="d" aria-live="polite">{shown.name} <span>{shown.time}</span></p>}</div>
+        <UfcSky items={items} shown={shownKey} onHover={setSkyHover} onPick={k=>{setSkySel(k);togglePrayer(k);}} msg={prayers&&!prayers.error?null:prayers?.error?"Prayer times unavailable. Reopen Home to try again.":"Loading prayer times…"}/>
+        <div className="deck">
+          <UfcEnergy value={eScore} onPick={pickEnergy}/>
+          <div className="hy home-water" data-full={wCount>=BOTTLE_GOAL}>
+            <div className="ch"><h2 className="d">Hydration</h2><span className="d" style={{color:"#38b6ff"}}>{wCount}/{BOTTLE_GOAL}</span></div>
+            <UfcBottles count={wCount} goal={BOTTLE_GOAL} onSet={next=>{if(next===wCount)return;ufcWater(next);recordWater(next);}}/>
+            <button type="button" className="btn water-add" style={{"--c":"#38b6ff","--on":"#04121c"}} onClick={addWater}>{wCount>=BOTTLE_GOAL?"Goal reached":"Add bottle"}</button>
+          </div>
+          <button type="button" className="mis home-mission" data-type={type} onClick={()=>setPage("fitness")}>
+            <img src={UFC_A+"gsp.webp"} alt=""/><b className="d">{type==="rest"?"Rest day":"Gym day"}</b><span className="ex">{info.gymSplit||(type==="rest"?"Low carb recovery":"")}</span>
+          </button>
+        </div>
+        <div className="line">
+          <button type="button" onClick={()=>setPage("habits")}><b className="d">{streak()}</b><span>day streak</span></button>
+          <button type="button" onClick={()=>setPage("supplements")}><b className="d">{takenSupps}/{totalSupps}</b><span>supplements</span></button>
+          <p title={q.author?`${q.text} (${q.author})`:q.text}>{q.text}</p>
+        </div>
+      </div>
+    </div>;
+  }
+
   return (
     <div className="home-layout" style={{fontFamily:"'Space Grotesk',sans-serif",background:C.bg,minHeight:"100vh"}}>
 
       {/* ── COSMIC HERO HEADER ─────────────────────────────────────────── */}
       <div className="hero-header" style={{position:"relative",overflow:"hidden",background:`linear-gradient(160deg,${C.bg} 0%,color-mix(in srgb, var(--bg-1) 98%, transparent) 100%)`,paddingBottom:24,borderBottom:"1px solid rgba(255,255,255,0.05)"}}>
         {setShowThemeSheet && (
-          <button aria-label="Change accent theme" className="tap" onClick={()=>{ haptic(); setShowThemeSheet(true); }} style={{position:"absolute",top:"calc(env(safe-area-inset-top,20px) + 14px)",right:14,zIndex:5,width:34,height:34,borderRadius:11,background:"rgba(255,255,255,0.06)",backdropFilter:"blur(10px)",WebkitBackdropFilter:"blur(10px)",border:"1px solid rgba(255,255,255,0.12)",display:"flex",alignItems:"center",justifyContent:"center"}}>
+          <button aria-label="Change accent theme" className="tap hero-icon" onClick={()=>{ haptic(); setShowThemeSheet(true); }} style={{position:"absolute",top:"calc(env(safe-area-inset-top,20px) + 14px)",right:14,zIndex:5,width:34,height:34,borderRadius:11,background:"rgba(255,255,255,0.06)",backdropFilter:"blur(10px)",WebkitBackdropFilter:"blur(10px)",border:"1px solid rgba(255,255,255,0.12)",display:"flex",alignItems:"center",justifyContent:"center"}}>
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke={C.text} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           </button>
         )}
         {setShowBackupSheet && (
-          <button aria-label="Backup and restore" className="tap" onClick={()=>{ haptic(); setShowBackupSheet(true); }} style={{position:"absolute",top:"calc(env(safe-area-inset-top,20px) + 14px)",right:56,zIndex:5,width:34,height:34,borderRadius:11,background:"rgba(255,255,255,0.06)",backdropFilter:"blur(10px)",WebkitBackdropFilter:"blur(10px)",border:"1px solid rgba(255,255,255,0.12)",display:"flex",alignItems:"center",justifyContent:"center"}}>
+          <button aria-label="Backup and restore" className="tap hero-icon" onClick={()=>{ haptic(); setShowBackupSheet(true); }} style={{position:"absolute",top:"calc(env(safe-area-inset-top,20px) + 14px)",right:56,zIndex:5,width:34,height:34,borderRadius:11,background:"rgba(255,255,255,0.06)",backdropFilter:"blur(10px)",WebkitBackdropFilter:"blur(10px)",border:"1px solid rgba(255,255,255,0.12)",display:"flex",alignItems:"center",justifyContent:"center"}}>
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke={C.text} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           </button>
         )}
 
         <div className="hero-row" style={{position:"relative",padding:"calc(env(safe-area-inset-top,20px) + 18px) 18px 0",display:"flex",justifyContent:"space-between",alignItems:"flex-end",gap:6}}>
           <div style={{flex:1,minWidth:0}}>
-            <div style={{fontSize:12,fontWeight:500,color:C.text2,letterSpacing:0.3,marginBottom:4,fontFamily:"'Space Grotesk',sans-serif"}}>{DAYS_L[today.getDay()]} · {MONTHS_L[today.getMonth()]} {today.getDate()}</div>
+            <div className="sect-label hero-date" style={{fontSize:12,fontWeight:500,color:C.text2,letterSpacing:0.3,marginBottom:4,fontFamily:"'Space Grotesk',sans-serif"}}>{DAYS_L[today.getDay()]} · {MONTHS_L[today.getMonth()]} {today.getDate()}</div>
             <div className="hero-title" style={{fontFamily:"'Syne',sans-serif",fontSize:23,fontWeight:800,letterSpacing:1,lineHeight:1,color:C.text2,paddingRight:6}}>WELCOME,<br/><span style={{display:"inline-block",fontSize:48,fontWeight:900,letterSpacing:-1.5,lineHeight:0.95,marginTop:3,background:"linear-gradient(105deg,var(--ink),var(--c-primary))",WebkitBackgroundClip:"text",backgroundClip:"text",WebkitTextFillColor:"transparent",paddingRight:4}}>ISH</span></div>
             <div style={{marginTop:14,display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>
               <div style={{display:"inline-flex",alignItems:"center",gap:6,padding:"4px 10px",borderRadius:999,background:tc.bg,border:`1px solid ${tc.border}`}}>
@@ -2174,22 +2517,22 @@ function HomePage({ meals, usage, supps, suppChecked, setPage, scrollY=0, bwLog,
               </div>
             </div>
           </div>
-          <div className="hero-portrait" style={{position:"relative",flexShrink:0,alignSelf:"flex-end",marginRight:-6}}>
+          {<div className="hero-portrait" style={{position:"relative",flexShrink:0,alignSelf:"flex-end",marginRight:-6}}>
             <div style={{position:"absolute",right:14,bottom:10,width:200,height:200,borderRadius:"50%",background:"radial-gradient(circle, var(--glow,color-mix(in srgb, var(--c-2) 30%, transparent)) 0%,transparent 70%)",filter:"blur(6px)",pointerEvents:"none"}}/>
             <img src={ISH_CROPPED} alt="" aria-hidden="true" className="float hero-photo" style={{position:"relative",display:"block",height:208,width:"auto",objectFit:"contain",pointerEvents:"none",maskImage:"radial-gradient(ellipse 78% 86% at 50% 42%, #000 52%, transparent 100%)",WebkitMaskImage:"radial-gradient(ellipse 78% 86% at 50% 42%, #000 52%, transparent 100%)"}}/>
-          </div>
+          </div>}
         </div>
 
         {/* ── TIME + WEATHER STRIP ──────────────────────────────────── */}
         <div style={{padding:"16px 18px 0",display:"flex",gap:8}}>
           {/* Clock */}
-          <div style={{background:"rgba(255,255,255,0.04)",border:"1px solid rgba(255,255,255,0.08)",borderRadius:16,padding:"12px 14px",minWidth:90,textAlign:"center",flexShrink:0}}>
+          <div className="hero-clock" style={{background:"rgba(255,255,255,0.04)",border:"1px solid rgba(255,255,255,0.08)",borderRadius:16,padding:"12px 14px",minWidth:90,textAlign:"center",flexShrink:0}}>
             <div style={{fontFamily:"'Syne',sans-serif",fontSize:22,fontWeight:800,color:C.text,letterSpacing:-0.5,lineHeight:1}}>{nowTime.getHours()%12||12}<span style={{fontSize:14,opacity:0.6}}>:{String(nowTime.getMinutes()).padStart(2,"0")}</span></div>
             <div style={{fontSize:10,fontWeight:600,color:C.text3,marginTop:2}}>{nowTime.getHours()>=12?"PM":"AM"} · Irvine</div>
           </div>
           {/* Weather */}
           {wx && !wx.error ? (
-            <div style={{flex:1,background:"color-mix(in srgb, var(--c-3) 7%, transparent)",border:"1px solid color-mix(in srgb, var(--c-3) 18%, transparent)",borderRadius:16,padding:"12px 14px",position:"relative",overflow:"hidden"}}>
+            <div className="hero-weather" style={{flex:1,background:"color-mix(in srgb, var(--c-3) 7%, transparent)",border:"1px solid color-mix(in srgb, var(--c-3) 18%, transparent)",borderRadius:16,padding:"12px 14px",position:"relative",overflow:"hidden"}}>
               <div style={{position:"absolute",top:-10,right:-8,opacity:0.15,pointerEvents:"none"}}>
                 <WxIcon code={wx.code} size={56} color="var(--c-3)"/>
               </div>
@@ -2218,7 +2561,7 @@ function HomePage({ meals, usage, supps, suppChecked, setPage, scrollY=0, bwLog,
 
       <XPPanel xp={xp} celebration={xpCelebration}/>
       {/* ── PRAYER TIMES ──────────────────────────────────────────────── */}
-      <div style={{margin:"14px 16px 0",background:"color-mix(in srgb, var(--c-2) 8%, transparent)",border:"1px solid color-mix(in srgb, var(--c-2) 20%, transparent)",borderRadius:20,padding:"14px 16px",position:"relative",overflow:"hidden"}}>
+      <div className="prayer-panel" style={{margin:"14px 16px 0",background:"color-mix(in srgb, var(--c-2) 8%, transparent)",border:"1px solid color-mix(in srgb, var(--c-2) 20%, transparent)",borderRadius:20,padding:"14px 16px",position:"relative",overflow:"hidden"}}>
         <div style={{position:"absolute",top:-20,right:-16,width:100,height:100,borderRadius:"50%",background:"radial-gradient(circle,color-mix(in srgb, var(--c-2) 15%, transparent) 0%,transparent 70%)",pointerEvents:"none"}}/>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}>
           <div style={{display:"flex",alignItems:"center",gap:8}}>
@@ -2226,7 +2569,7 @@ function HomePage({ meals, usage, supps, suppChecked, setPage, scrollY=0, bwLog,
               <path d="M12 2C7 2 3 7 3 12S7 22 12 22 21 17 21 12 17 2 12 2Z"/>
               <path d="M12 6V12L16 14"/>
             </svg>
-            <span style={{fontFamily:"'Space Grotesk',sans-serif",fontSize:11,fontWeight:700,color:C.violet,letterSpacing:0.5,textTransform:"uppercase"}}>Prayer Times</span>
+            <span className="sect-label" style={{fontFamily:"'Space Grotesk',sans-serif",fontSize:11,fontWeight:700,color:C.violet,letterSpacing:0.5,textTransform:"uppercase"}}>Prayer Times</span>
           </div>
           {currentPrayerKey&&<div style={{fontSize:10,color:C.text2,fontWeight:500}}>Now: <span style={{color:C.violet,fontWeight:700}}>{PRAYER_NAMES[PRAYER_KEYS.indexOf(currentPrayerKey)]}</span></div>}
         </div>
@@ -2238,7 +2581,7 @@ function HomePage({ meals, usage, supps, suppChecked, setPage, scrollY=0, bwLog,
             const emphasized=isCurrent&&!prayed;
             return (
               <div key={key} className="prayer-slot" data-emphasized={emphasized}>
-              <button className="prayer-card" aria-label={`Mark ${PRAYER_NAMES[i]} ${prayed?"incomplete":"complete"}`} onClick={()=>togglePrayer(key)} aria-pressed={prayed} style={{width:"100%",minHeight:56,textAlign:"center",padding:"8px 4px",borderRadius:12,cursor:"pointer",position:"relative",background:prayed?"color-mix(in srgb, var(--c-good) 16%, transparent)":isCurrent?"color-mix(in srgb, var(--c-2) 20%, transparent)":"rgba(255,255,255,0.04)",border:prayed?"1px solid color-mix(in srgb, var(--c-good) 45%, transparent)":isCurrent?"1px solid color-mix(in srgb, var(--c-2) 45%, transparent)":"1px solid rgba(255,255,255,0.07)",transition:"background 0.2s,border-color 0.2s,transform 0.22s ease"}}>
+              <button className="prayer-card" data-prayer={key.toLowerCase()} aria-label={`Mark ${PRAYER_NAMES[i]} ${prayed?"incomplete":"complete"}`} onClick={()=>togglePrayer(key)} aria-pressed={prayed} style={{width:"100%",minHeight:56,textAlign:"center",padding:"8px 4px",borderRadius:12,cursor:"pointer",position:"relative",background:prayed?"color-mix(in srgb, var(--c-good) 16%, transparent)":isCurrent?"color-mix(in srgb, var(--c-2) 20%, transparent)":"rgba(255,255,255,0.04)",border:prayed?"1px solid color-mix(in srgb, var(--c-good) 45%, transparent)":isCurrent?"1px solid color-mix(in srgb, var(--c-2) 45%, transparent)":"1px solid rgba(255,255,255,0.07)",transition:"background 0.2s,border-color 0.2s,transform 0.22s ease"}}>
                 {emphasized&&<svg className="prayer-outline" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none" fill="none"><rect x="1" y="1" width="98" height="98" rx="18" stroke="var(--c-2)" strokeWidth="2" strokeDasharray="42 340" vectorEffect="non-scaling-stroke"/></svg>}
                 <div style={{position:"absolute",top:4,right:5,width:13,height:13,borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",background:prayed?C.green:"transparent",border:prayed?"none":"1px solid rgba(255,255,255,0.18)"}}>
                   {prayed&&<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="var(--on-accent)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5"/></svg>}
@@ -2255,7 +2598,7 @@ function HomePage({ meals, usage, supps, suppChecked, setPage, scrollY=0, bwLog,
       </div>
 
       {/* ── TODAY'S MISSION ────────────────────────────────────────────── */}
-      <div onClick={()=>setPage("fitness")} style={{margin:"12px 16px 0",borderRadius:22,padding:"18px 20px",background:tc.bg,border:`1px solid ${tc.border}`,cursor:"pointer",position:"relative",overflow:"hidden",boxShadow:`0 0 28px ${tc.glow},0 12px 36px rgba(0,0,0,0.4)`}}>
+      <div className="home-mission" data-type={type} onClick={()=>setPage("fitness")} style={{margin:"12px 16px 0",borderRadius:22,padding:"18px 20px",background:tc.bg,border:`1px solid ${tc.border}`,cursor:"pointer",position:"relative",overflow:"hidden",boxShadow:`0 0 28px ${tc.glow},0 12px 36px rgba(0,0,0,0.4)`}}>
         <div style={{position:"absolute",inset:0,overflow:"hidden",borderRadius:"inherit",pointerEvents:"none"}}>
           <div style={{position:"absolute",top:0,bottom:0,width:"55%",background:"linear-gradient(90deg,transparent,rgba(255,255,255,0.06),transparent)",animation:"shimmerMove 4s ease-in-out infinite"}}/>
         </div>
@@ -2268,7 +2611,7 @@ function HomePage({ meals, usage, supps, suppChecked, setPage, scrollY=0, bwLog,
             )}
           </div>
           <div style={{flex:1}}>
-            <div style={{fontSize:9,color:C.text3,fontWeight:600,letterSpacing:2,textTransform:"uppercase",marginBottom:3}}>Today's Mission</div>
+            <div className="sect-label" style={{fontSize:9,color:C.text3,fontWeight:600,letterSpacing:2,textTransform:"uppercase",marginBottom:3}}>Today's Mission</div>
             <div style={{fontFamily:"'Syne',sans-serif",fontSize:20,fontWeight:900,color:C.text,letterSpacing:-0.5,lineHeight:1.1}}>{tc.label}</div>
             {info.gymSplit&&<div style={{fontSize:12,color:C.text2,fontWeight:500,marginTop:4}}>{info.gymSplit}</div>}
           </div>
@@ -2279,14 +2622,14 @@ function HomePage({ meals, usage, supps, suppChecked, setPage, scrollY=0, bwLog,
       </div>
 
       {/* ── METRICS STRIP ──────────────────────────────────────────────── */}
-      <div style={{padding:"12px 16px 0",display:"flex",gap:8}}>
+      <div className="home-tiles" style={{padding:"12px 16px 0",display:"flex",gap:8}}>
         {[
-          {icon:<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={C.amber} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0011 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 11-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 002.5 2.5z"/></svg>, val:streak(), sub:"streak", color:C.amber, click:null},
-          {icon:<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={C.blue} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M10 2h4"/><path d="M10 2v3.2a2 2 0 01-.42 1.23L8.3 8.07A3 3 0 008 9.9V19a2 2 0 002 2h4a2 2 0 002-2V9.9a3 3 0 00-.3-1.83l-1.28-1.64A2 2 0 0114 5.2V2"/><path d="M8 13h8"/></svg>, val:`${wCount}/${BOTTLE_GOAL}`, sub:"bottles", color:C.blue, click:addWater},
-          {icon:<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={eScore?E_COLORS[eScore-1]:C.text3} strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>, val:eScore?E_LABELS[eScore-1]:"—", sub:"energy", color:eScore?E_COLORS[eScore-1]:C.text3, click:null},
-          {icon:<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={takenSupps===totalSupps&&totalSupps>0?C.green:C.text2} strokeWidth="2" strokeLinecap="round"><path d="M8 3H16C18.21 3 20 4.79 20 7V17C20 19.21 18.21 21 16 21H8C5.79 21 4 19.21 4 17V7C4 4.79 5.79 6 8 3Z"/><line x1="4" y1="12" x2="20" y2="12"/></svg>, val:`${takenSupps}/${totalSupps}`, sub:"supps", color:takenSupps===totalSupps&&totalSupps>0?C.green:C.text2, click:()=>setPage("supplements")},
+          {icon:<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={C.amber} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0011 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 11-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 002.5 2.5z"/></svg>, val:streak(), sub:"streak", color:C.amber, click:null, kind:"streak"},
+          {icon:<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={C.blue} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M10 2h4"/><path d="M10 2v3.2a2 2 0 01-.42 1.23L8.3 8.07A3 3 0 008 9.9V19a2 2 0 002 2h4a2 2 0 002-2V9.9a3 3 0 00-.3-1.83l-1.28-1.64A2 2 0 0114 5.2V2"/><path d="M8 13h8"/></svg>, val:`${wCount}/${BOTTLE_GOAL}`, sub:"bottles", color:C.blue, click:addWater, kind:"bottles"},
+          {icon:<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={eScore?E_COLORS[eScore-1]:C.text3} strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>, val:eScore?E_LABELS[eScore-1]:"—", sub:"energy", color:eScore?E_COLORS[eScore-1]:C.text3, click:null, kind:"energy"},
+          {icon:<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={takenSupps===totalSupps&&totalSupps>0?C.green:C.text2} strokeWidth="2" strokeLinecap="round"><path d="M8 3H16C18.21 3 20 4.79 20 7V17C20 19.21 18.21 21 16 21H8C5.79 21 4 19.21 4 17V7C4 4.79 5.79 6 8 3Z"/><line x1="4" y1="12" x2="20" y2="12"/></svg>, val:`${takenSupps}/${totalSupps}`, sub:"supps", color:takenSupps===totalSupps&&totalSupps>0?C.green:C.text2, click:()=>setPage("supplements"), kind:"supps"},
         ].map((m,i)=>(
-          <div key={i} onClick={m.click||undefined} className="card-rise" style={{flex:1,background:"rgba(255,255,255,0.04)",border:"1px solid rgba(255,255,255,0.07)",borderRadius:14,padding:"10px 4px",textAlign:"center",cursor:m.click?"pointer":undefined,animationDelay:`${i*0.06}s`}}>
+          <div key={i} onClick={m.click||undefined} className="card-rise home-tile" data-kind={m.kind} data-energy={m.kind==="energy"&&eScore?eScore:undefined} data-full={m.kind==="bottles"?wCount>=BOTTLE_GOAL:m.kind==="supps"?takenSupps===totalSupps&&totalSupps>0:undefined} style={{flex:1,background:"rgba(255,255,255,0.04)",border:"1px solid rgba(255,255,255,0.07)",borderRadius:14,padding:"10px 4px",textAlign:"center",cursor:m.click?"pointer":undefined,animationDelay:`${i*0.06}s`}}>
             <div style={{display:"flex",justifyContent:"center",marginBottom:4}}>{m.icon}</div>
             <div style={{fontFamily:"'Syne',sans-serif",fontSize:13,fontWeight:800,color:m.color,letterSpacing:-0.3,lineHeight:1}}>{m.val}</div>
             <div style={{fontSize:9,color:C.text3,fontWeight:500,marginTop:2}}>{m.sub}</div>
@@ -2295,16 +2638,16 @@ function HomePage({ meals, usage, supps, suppChecked, setPage, scrollY=0, bwLog,
       </div>
 
       {/* ── ENERGY CHECK-IN ──────────────────────────────────────────────── */}
-        <div className="slide-up" style={{margin:"12px 16px 0",background:"rgba(255,255,255,0.03)",border:"1px solid rgba(255,255,255,0.08)",borderRadius:18,padding:"14px 16px",animationDelay:"0.08s"}}>
+        <div className="slide-up home-energy" data-energy={eScore||undefined} style={{margin:"12px 16px 0",background:"rgba(255,255,255,0.03)",border:"1px solid rgba(255,255,255,0.08)",borderRadius:18,padding:"14px 16px",animationDelay:"0.08s"}}>
           <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10,minHeight:32}}>
-            <span style={{fontSize:11,color:C.text2,fontWeight:600,letterSpacing:0.2}}>Energy level today?</span>
-            {eScore && <button className="tap" aria-label="Clear today's energy selection" onClick={()=>{haptic();setEnergy(e=>{const next={...e};delete next[dKey];return next;});}} style={{fontSize:11,color:C.text2,padding:"8px 4px"}}>Clear</button>}
+            <span className="sect-label" style={{fontSize:11,color:C.text2,fontWeight:600,letterSpacing:0.2}}>Energy level today?</span>
+            {eScore && <button className="tap energy-clear" aria-label="Clear today's energy selection" onClick={()=>{haptic();setEnergy(e=>{const next={...e};delete next[dKey];return next;});}} style={{fontSize:11,color:C.text2,padding:"8px 4px"}}>Clear</button>}
           </div>
           <div role="group" aria-label="Today's energy" style={{display:"flex",gap:6}}>
             {[1,2,3,4,5].map(n=>{
               const cols=[C.red,C.amber,C.text2,C.green,C.accent];
               const selected=eScore===n;
-              return <button key={n} className="mood-choice" aria-pressed={selected} onClick={()=>{haptic();playCue("select");setEnergy(e=>{const next={...e};if(next[dKey]===n)delete next[dKey];else next[dKey]=n;return next;});}} style={{flex:1,padding:"10px 4px",borderRadius:12,background:selected?"color-mix(in srgb, var(--c-primary) 12%, transparent)":"rgba(255,255,255,0.04)",border:`1px solid ${selected?C.accent:"rgba(255,255,255,0.09)"}`,display:"flex",flexDirection:"column",alignItems:"center",gap:3}}>
+              return <button key={n} className="mood-choice" data-level={n} aria-pressed={selected} onClick={()=>{haptic();if(ufc)ufcFx("needle",.7);else playCue("select");setEnergy(e=>{const next={...e};if(next[dKey]===n)delete next[dKey];else next[dKey]=n;return next;});}} style={{flex:1,padding:"10px 4px",borderRadius:12,background:selected?"color-mix(in srgb, var(--c-primary) 12%, transparent)":"rgba(255,255,255,0.04)",border:`1px solid ${selected?C.accent:"rgba(255,255,255,0.09)"}`,display:"flex",flexDirection:"column",alignItems:"center",gap:3}}>
                 <div style={{width:6,height:6,borderRadius:"50%",background:cols[n-1]}}/>
                 <span style={{fontSize:9,color:selected?C.text:C.text2,fontWeight:600}}>{E_LABELS[n-1]}</span>
               </button>;
@@ -2315,11 +2658,11 @@ function HomePage({ meals, usage, supps, suppChecked, setPage, scrollY=0, bwLog,
       {/* Nutrition + Body moved to the Health tab */}
 
       {/* ── WATER TRACKER ──────────────────────────────────────────────── */}
-      <div className="slide-up" data-ce-hydration="true" style={{margin:"12px 16px 0",background:"color-mix(in srgb, var(--c-blue) 6%, transparent)",border:"1px solid color-mix(in srgb, var(--c-blue) 15%, transparent)",borderRadius:20,padding:"14px 16px",animationDelay:"0.10s"}}>
+      <div className="slide-up home-water" data-ce-hydration="true" data-full={wCount>=BOTTLE_GOAL} style={{margin:"12px 16px 0",background:"color-mix(in srgb, var(--c-blue) 6%, transparent)",border:"1px solid color-mix(in srgb, var(--c-blue) 15%, transparent)",borderRadius:20,padding:"14px 16px",animationDelay:"0.10s"}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
           <div style={{display:"flex",alignItems:"center",gap:7}}>
             <svg width="14" height="14" viewBox="0 0 24 38" fill="none" stroke={C.blue} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 2h6M9 2v4.2a3 3 0 0 1-.7 1.9L6.6 10a4 4 0 0 0-.8 2.4V32a4 4 0 0 0 4 4h4.4a4 4 0 0 0 4-4V12.4a4 4 0 0 0-.8-2.4l-1.7-1.9a3 3 0 0 1-.7-1.9V2"/></svg>
-            <span style={{fontSize:11,fontWeight:700,color:C.blue,textTransform:"uppercase",letterSpacing:1}}>Hydration</span>
+            <span className="sect-label" style={{fontSize:11,fontWeight:700,color:C.blue,textTransform:"uppercase",letterSpacing:1}}>Hydration</span>
           </div>
           <span style={{fontFamily:"'Syne',sans-serif",fontSize:16,fontWeight:800,color:wCount>=BOTTLE_GOAL?C.blue:C.text}}>{wCount}<span style={{fontSize:10,color:C.text3,fontWeight:500}}>/{BOTTLE_GOAL} bottles</span></span>
         </div>
@@ -2327,7 +2670,7 @@ function HomePage({ meals, usage, supps, suppChecked, setPage, scrollY=0, bwLog,
           {Array.from({length:BOTTLE_GOAL}).map((_,i)=>{
             const filled=i<wCount;
             return (
-              <button key={i} onClick={()=>{playCue(wCount===i+1?"select":"water");recordWater(wCount===i+1?i:i+1);}} aria-label={`Bottle ${i+1}`} style={{flex:`0 0 auto`,width:44,height:64,borderRadius:14,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",background:filled?"color-mix(in srgb, var(--c-blue) 16%, transparent)":"rgba(255,255,255,0.03)",border:`1px solid ${filled?"color-mix(in srgb, var(--c-blue) 50%, transparent)":"rgba(255,255,255,0.10)"}`,boxShadow:filled?"0 0 16px color-mix(in srgb, var(--c-blue) 30%, transparent)":"none",transition:"all 0.25s cubic-bezier(0.34,1.4,0.64,1)"}}>
+              <button key={i} className="water-bottle" data-filled={filled} data-anim={bAnim&&i>=bAnim.from&&i<bAnim.to?(bAnim.kind==="drain"?"drain":"fill"):undefined} data-clink={bAnim?.kind==="clink"||undefined} onClick={()=>{const next=wCount===i+1?i:i+1;if(ufc)ufcWater(next);else playCue(wCount===i+1?"select":"water");recordWater(next);}} aria-label={`Bottle ${i+1}`} style={{flex:`0 0 auto`,width:44,height:64,borderRadius:14,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",background:filled?"color-mix(in srgb, var(--c-blue) 16%, transparent)":"rgba(255,255,255,0.03)",border:`1px solid ${filled?"color-mix(in srgb, var(--c-blue) 50%, transparent)":"rgba(255,255,255,0.10)"}`,boxShadow:filled?"0 0 16px color-mix(in srgb, var(--c-blue) 30%, transparent)":"none",transition:"all 0.25s cubic-bezier(0.34,1.4,0.64,1)"}}>
                 <svg width="22" height="34" viewBox="0 0 24 38" fill="none" stroke={filled?C.blue:C.text3} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M9 2h6"/>
                   <path d="M9 2v4.2a3 3 0 01-.7 1.9L6.6 10A4 4 0 005.8 12.4V32a4 4 0 004 4h4.4a4 4 0 004-4V12.4a4 4 0 00-.8-2.4l-1.7-1.9a3 3 0 01-.7-1.9V2"/>
@@ -2337,16 +2680,16 @@ function HomePage({ meals, usage, supps, suppChecked, setPage, scrollY=0, bwLog,
             );
           })}
         </div>
-        <button onClick={addWater} style={{width:"100%",background:wCount>=BOTTLE_GOAL?"color-mix(in srgb, var(--c-blue) 18%, transparent)":"color-mix(in srgb, var(--c-blue) 10%, transparent)",border:`1px solid color-mix(in srgb, var(--c-blue) ${wCount>=BOTTLE_GOAL?"40":"16"}%, transparent)`,borderRadius:10,padding:"8px 0",fontFamily:"'Space Grotesk',sans-serif",fontSize:12,fontWeight:700,color:C.blue,letterSpacing:0.3}}>{wCount>=BOTTLE_GOAL?"✓ Goal reached — tap to reset":"+ Add Bottle"}</button>
+        <button className="water-add" onClick={addWater} style={{width:"100%",background:wCount>=BOTTLE_GOAL?"color-mix(in srgb, var(--c-blue) 18%, transparent)":"color-mix(in srgb, var(--c-blue) 10%, transparent)",border:`1px solid color-mix(in srgb, var(--c-blue) ${wCount>=BOTTLE_GOAL?"40":"16"}%, transparent)`,borderRadius:10,padding:"8px 0",fontFamily:"'Space Grotesk',sans-serif",fontSize:12,fontWeight:700,color:C.blue,letterSpacing:0.3}}>{wCount>=BOTTLE_GOAL?"✓ Goal reached — tap to reset":"+ Add Bottle"}</button>
       </div>
 
       {/* ── DAILY QUOTE ─────────────────────────────────────────────────── */}
-      <div className="slide-up" style={{margin:"12px 16px 24px",background:"color-mix(in srgb, var(--c-2) 6%, transparent)",border:"1px solid color-mix(in srgb, var(--c-2) 15%, transparent)",borderRadius:20,padding:"18px 20px",position:"relative",overflow:"hidden",animationDelay:"0.14s"}}>
+      <div className="slide-up home-quote" style={{margin:"12px 16px 24px",background:"color-mix(in srgb, var(--c-2) 6%, transparent)",border:"1px solid color-mix(in srgb, var(--c-2) 15%, transparent)",borderRadius:20,padding:"18px 20px",position:"relative",overflow:"hidden",animationDelay:"0.14s"}}>
         <div className="scan-overlay"/>
         <div style={{position:"absolute",top:-8,right:4,fontFamily:"Georgia,serif",fontSize:72,color:"color-mix(in srgb, var(--c-2) 7%, transparent)",lineHeight:1,pointerEvents:"none",userSelect:"none"}}>❝</div>
         <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:10}}>
           <div style={{width:4,height:4,borderRadius:"50%",background:C.violet,animation:"liveOrb 2.5s ease-in-out infinite"}}/>
-          <span style={{fontSize:10,fontWeight:700,color:C.violet,letterSpacing:1.2,textTransform:"uppercase"}}>Daily Affirmations</span>
+          <span className="sect-label" style={{fontSize:10,fontWeight:700,color:C.violet,letterSpacing:1.2,textTransform:"uppercase"}}>Daily Affirmations</span>
         </div>
         <div style={{fontSize:14,color:C.text,lineHeight:1.8,fontStyle:"italic",fontFamily:"Georgia,serif",opacity:0.9}}>{getQuote().text}</div>
         <div style={{fontSize:10,color:C.text2,marginTop:10,letterSpacing:.3}}>— {getQuote().source?<a href={getQuote().source} target="_blank" rel="noopener noreferrer" style={{color:"inherit",textDecoration:"none"}}>{getQuote().author}</a>:getQuote().author}</div>
@@ -2435,6 +2778,7 @@ ${cell.didGym?"Gym ":""}${cell.didKb?"KB":""}`}
 // WeightSparkline in both pages reads bwLog to render the trend chart.
 // The lean bulk progress bar in HomePage also reads bwLog to compute current %.
 function WeightLogModal({ bwLog, setBwLog, onClose }) {
+  const ufc=useUfc();
   const [inputVal, setInputVal] = useState("");
   const [saved, setSaved] = useState(false);
   const [inputErr, setInputErr] = useState("");
@@ -2455,6 +2799,15 @@ function WeightLogModal({ bwLog, setBwLog, onClose }) {
   };
 
   const last5 = [...bwLog].slice(-5).reverse();
+  if(ufc)return <GoalSheet form title="Log weight" onClose={onClose}>
+    <p>Goal: {PROFILE.currentWeight} → {PROFILE.goalWeight} lbs (lean bulk)</p>
+    <form onSubmit={e=>{e.preventDefault();handleSave();}}>
+      <label>Body weight in pounds<input aria-label="Body weight in pounds" type="number" step="0.1" min="50" max="400" placeholder={`e.g. ${PROFILE.currentWeight}`} value={inputVal} onChange={e=>{setInputVal(e.target.value);setInputErr("");}} autoFocus/></label>
+      {inputErr&&<p role="alert" style={{color:"#ff8a80"}}>{inputErr}</p>}
+      <div className="ac"><button type="button" className="btn q" onClick={onClose}>Cancel</button><button type="submit" className="btn">{saved?"Saved":"Save weight"}</button></div>
+    </form>
+    {last5.length>0&&<><h4>Recent entries</h4>{last5.map(e=><div key={e.date} className="fv"><div className="s" style={{flex:1}}>{reminderDateLabel(e.date)}</div><b className="d" style={{fontSize:22}}>{e.weight} lbs</b></div>)}</>}
+  </GoalSheet>;
 
   return (
     <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.85)",zIndex:250,display:"flex",alignItems:"flex-end",justifyContent:"center",animation:"backdropFade 0.25s ease"}} onClick={onClose}>
@@ -2513,6 +2866,47 @@ function MacroCard({ m, pct }) {
   );
 }
 
+// UFC Health: slide to lock in the gym session (a plain tap works too).
+function UfcSlide({ on, onToggle }) {
+  const el=useRef(null),down=useRef(null),moved=useRef(false),wRef=useRef(null);
+  const [w,setW]=useState(null),[go,setGo]=useState(false);
+  const setWidth=v=>{wRef.current=v;setW(v);};
+  return <button ref={el} type="button" className={"slide attend-btn"+(go?" go":"")} aria-pressed={on} aria-label={on?"Gym session locked in. Tap to undo":"Slide or tap to lock in today's gym session"} style={{"--w":on?"100%":w!=null?w+"px":"104px"}}
+    onPointerDown={e=>{down.current=e.clientX;moved.current=false;setGo(false);}}
+    onPointerMove={e=>{if(down.current===null||on)return;if(!moved.current&&Math.abs(e.clientX-down.current)>6){moved.current=true;try{el.current.setPointerCapture(e.pointerId);}catch{}}if(moved.current){const r=el.current.getBoundingClientRect();setWidth(Math.max(104,Math.min(r.width,e.clientX-r.left+52)));}}}
+    onPointerUp={()=>{if(moved.current){const lock=(wRef.current||104)>el.current.clientWidth*.6;setGo(true);setWidth(null);if(lock&&!on)onToggle();}down.current=null;}}
+    onPointerCancel={()=>{down.current=null;moved.current=false;setGo(true);setWidth(null);}}
+    onClick={()=>{if(moved.current){moved.current=false;return;}setGo(true);onToggle();}}>
+    <span className="fl"/><span className="tx d">{on?"Locked in":"Slide to lock it in"}</span><span className="th" aria-hidden="true">{on?"✓":"→"}</span>
+  </button>;
+}
+// Macro column: fills to the real value; hover, focus or touch shows what is left.
+function UfcMacro({ label, val, tgt, unit }) {
+  const [left,setLeft]=useState(false);
+  const v=Math.round(val),diff=tgt-v,over=diff<0;
+  return <button type="button" className="macro-card" data-left={left||undefined} data-over={over||undefined} style={{"--v":Math.min(1,tgt?v/tgt:0)}} aria-label={`${label}: ${v}${unit} of ${tgt}${unit}, ${over?`${-diff}${unit} over`:`${diff}${unit} left`}`}
+    onPointerEnter={()=>setLeft(true)} onPointerLeave={()=>setLeft(false)} onPointerDown={()=>setLeft(true)} onPointerUp={e=>{if(e.pointerType!=="mouse")setLeft(false);}} onFocus={()=>setLeft(true)} onBlur={()=>setLeft(false)}>
+    <span style={{fontWeight:700,fontSize:17}}>{label}</span>
+    <span><b className="d num">{left?Math.abs(diff):v}{unit}</b><br/><span className="g">{left?(over?"over today":"left today"):`of ${tgt}${unit}`}</span></span>
+  </button>;
+}
+// Weight sparkline from the real log; hover or touch reads any weigh-in.
+function UfcWeight({ bwLog, onRead }) {
+  const pts=(bwLog||[]).slice(-8);
+  const [at,setAt]=useState(null);
+  if(!pts.length)return <p className="s empty">No weigh-ins yet.</p>;
+  const ws=pts.map(e=>e.weight),lo=Math.min(...ws),hi=Math.max(...ws),span=Math.max(1,hi-lo);
+  const xy=pts.map((e,i)=>[pts.length>1?i*500/(pts.length-1):500,150-(e.weight-lo)/span*120]);
+  const k=Math.min(at??pts.length-1,pts.length-1);
+  const read=e=>{const r=e.currentTarget.getBoundingClientRect(),i=Math.max(0,Math.min(pts.length-1,Math.round((e.clientX-r.left)/r.width*(pts.length-1))));setAt(i);onRead?.(pts[i]);};
+  const line=xy.map(p=>p.join(" ")).join("L");
+  return <svg viewBox="0 0 500 170" style={{width:"100%",cursor:"crosshair",overflow:"visible",touchAction:"pan-y"}} role="img" aria-label={`Weight trend, last ${pts.length} weigh-ins`} onPointerMove={read} onPointerDown={read} onPointerLeave={()=>{setAt(null);onRead?.(null);}}>
+    {pts.length>1&&<path d={`M${line}L500 170L0 170Z`} fill="var(--c)" opacity=".22"/>}
+    {pts.length>1&&<path d={`M${line}`} fill="none" stroke="var(--c)" strokeWidth="4"/>}
+    <circle r="8" fill="#fff" cx={xy[k][0]} cy={xy[k][1]}/>
+  </svg>;
+}
+
 // ── FITNESS PAGE ──────────────────────────────────────────────────────────────
 // Primary data-entry page. Date navigation (vd(off)) lets the user log meals
 // and attendance for past days. All edits write directly into App's meals/attend
@@ -2529,6 +2923,7 @@ function FitnessPage({ meals, setMeals, attend, setAttend, apiKey, favorites, se
   const [off, setOff] = useState(0);
   const [showChat, setShowChat] = useState(false);
   const [showBwModal, setShowBwModal] = useState(false);
+  const ufc=useUfc();
 
   const vdate = vd(off);
   const dKey = dk(vdate);
@@ -2608,6 +3003,7 @@ function FitnessPage({ meals, setMeals, attend, setAttend, apiKey, favorites, se
     });
   };
   const removeFavorite = (name) => setFavorites(prev=>prev.filter(f=>f.name!==name));
+  const [bwRead,setBwRead]=useState(null);
 
   const macros = [
     {label:"Cal",  val:Math.round(tots.cal),  tgt:tgt.cal,  unit:"",  color:C.accent},
@@ -2615,6 +3011,62 @@ function FitnessPage({ meals, setMeals, attend, setAttend, apiKey, favorites, se
     {label:"Prot", val:Math.round(tots.prot), tgt:tgt.prot, unit:"g", color:C.blue},
     {label:"Fat",  val:Math.round(tots.fat),  tgt:tgt.fat,  unit:"g", color:C.amber},
   ];
+
+  if(ufc){
+    const gymDone=!!attend[dKey]?.gym,latest=bwLog&&bwLog.length?bwLog[bwLog.length-1]:null;
+    const span=PROFILE.goalWeight-PROFILE.currentWeight,bulkPct=latest?Math.min(100,Math.max(0,Math.round(((latest.weight-PROFILE.currentWeight)/span)*100))):0;
+    const shownW=bwRead||latest;
+    const prevW=bwLog&&bwLog.length>1?+(latest.weight-bwLog[bwLog.length-2].weight).toFixed(1):null;
+    return <div className="ufc-ui" data-ufc="fitness">
+      {showChat&&<FoodAIChat apiKey={apiKey} onAddMeal={m=>setMeals(prev=>({...prev,[dKey]:[...(prev[dKey]||[]),{...m,id:crypto.randomUUID()}]}))} onClose={()=>setShowChat(false)} favorites={favorites} onSaveFavorite={saveFavorite}/>}
+      {showBwModal&&<WeightLogModal bwLog={bwLog} setBwLog={setBwLog} onClose={()=>setShowBwModal(false)}/>}
+      <UfcHeader page="fitness" title="Health" meta={`${DAYS_L[vdate.getDay()]}, ${MONTHS_L[vdate.getMonth()]} ${vdate.getDate()}`}/>
+      <div className="wrap">
+        <div className="h"><h2 className="d">{effType==="rest"?"Rest day":"Gym day"}</h2>
+          <div className="wn">{off!==0&&<button type="button" className="btn q" style={{width:"auto",padding:"0 14px"}} onClick={()=>navigateDay(0)}>Today</button>}<button type="button" className="btn q" aria-label="Previous day" onClick={()=>navigateDay(off-1)}>←</button><span className="date-nav-text">{off===0?"Today":`${DAYS_L[vdate.getDay()].slice(0,3)}, ${MONTHS_S[vdate.getMonth()]} ${vdate.getDate()}`}</span><button type="button" className="btn q" aria-label="Next day" onClick={()=>navigateDay(off+1)}>→</button></div>
+        </div>
+        <div className="sub">
+          <button type="button" className="sp" aria-expanded={showSplit} aria-controls="gym-split-options" onClick={()=>{setShowSplit(v=>!v);playCue("select");}}>{info.gymSplit||(effType==="rest"?"Low carb recovery":"Choose split")} <span aria-hidden="true">{showSplit?"▴":"▾"}</span></button>
+          <UfcSeg className="sm day-activity" label="Day activity" options={[["gym","Gym"],["rest","Rest"]]} value={effType} onChange={k=>{setDayOverrides(prev=>({...prev,[dKey]:{...(prev[dKey]||{}),type:k}}));setShowSplit(false);playCue("select");}}/>
+        </div>
+        {showSplit&&<div id="gym-split-options" className="splits" role="group" aria-label="Gym split">{GYM_CHOICES.map((split,i)=><button key={split} type="button" aria-pressed={curSplitIdx===i} onClick={()=>chooseSplit(i)}>{split}</button>)}</div>}
+        {info.isGym&&<UfcSlide on={gymDone} onToggle={()=>toggleAtt("gym")}/>}
+        {info.isGym&&gymStreak>0&&<p className="s" style={{marginTop:10}}>{gymStreak} gym {gymStreak===1?"day":"days"} in a row</p>}
+        <div className="h"><h2 className="d">Fuel</h2><button type="button" className="btn log-food" onClick={()=>apiKey?setShowChat(true):onRequestApiKey()}>Log food with AI</button></div>
+        <div className="mac macro-grid">{[["Calories",tots.cal,tgt.cal,""],["Protein",tots.prot,tgt.prot,"g"],["Carbs",tots.carb,tgt.carb,"g"],["Fat",tots.fat,tgt.fat,"g"]].map(([l,v,t,u])=><UfcMacro key={l} label={l} val={v} tgt={t} unit={u}/>)}</div>
+        <div className="row2">
+          <div>
+            <div className="h"><h2 className="d">Meals</h2>{dayMeals.length>0&&<span className="s">{dayMeals.length} logged</span>}</div>
+            {dayMeals.length===0?<p className="s empty">Nothing logged yet. Use Log food with AI.</p>:dayMeals.map(m=>{
+              const isExp=expandedMeal===m.id,curMult=m._mult||1,isFav=favorites.some(f=>f.name===(m._base||m).name||f.name===m.name.replace(/ ×[\d.]+$/,""));
+              return <div key={m.id} className="ml meal-card">
+                <button type="button" aria-expanded={isExp} onClick={()=>{setExpandedMeal(isExp?null:m.id);setCustomServ("");}}><div className="nm d">{m.name}</div><div className="s">{Math.round(m.cal)} cal, {Math.round(m.prot)}g protein, {Math.round(m.carb)}g carbs, {Math.round(m.fat||0)}g fat</div></button>
+                {isExp&&<div className="xd">
+                  <UfcSeg label="Servings" options={[0.5,1,1.5,2,3].map(v=>[v,v+"×"])} value={curMult} onChange={v=>{adjustMealServing(m.id,v);setCustomServ("");}}/>
+                  <div className="rw"><input type="number" min="0.1" step="0.25" aria-label="Custom servings" placeholder="Custom servings" value={customServ} onChange={e=>setCustomServ(e.target.value)} onBlur={()=>{const v=parseFloat(customServ);if(v>0)adjustMealServing(m.id,v);}} onKeyDown={e=>{if(e.key==="Enter"){const v=parseFloat(customServ);if(v>0)adjustMealServing(m.id,v);}}} style={{flex:1,minWidth:140}}/></div>
+                  <div className="rw"><button type="button" className="btn q" onClick={()=>saveMealToFavs(m._base||m)}>{isFav?"Saved":"Save to library"}</button><button type="button" className="btn q" onClick={()=>delMeal(m.id)}>Delete</button></div>
+                </div>}
+              </div>;
+            })}
+            <div className="h"><h2 className="d">Favorites</h2></div>
+            {favorites.length===0?<p className="s empty">No favorites yet. Open a logged meal, then Save to library.</p>:favorites.map(fav=><div key={fav.name} className="fv fav-card">
+              <div><div className="nm d">{fav.name}</div><div className="s">{fav.cal} cal, {fav.prot}g protein, {fav.carb}g carbs, {fav.fat}g fat</div></div>
+              <button type="button" className="btn q" aria-label={`Add ${fav.name} to food log`} onClick={()=>setMeals(prev=>({...prev,[dKey]:[...(prev[dKey]||[]),{...fav,id:crypto.randomUUID()}]}))}>Add</button>
+              <button type="button" className="btn q" aria-label={`Remove ${fav.name} from favorites`} onClick={()=>removeFavorite(fav.name)}>Remove</button>
+            </div>)}
+          </div>
+          <div>
+            <div className="h"><h2 className="d">Weight</h2><span className="d num" style={{fontSize:44}}>{shownW?shownW.weight.toFixed(1):"—"}</span></div>
+            <UfcWeight bwLog={bwLog} onRead={setBwRead}/>
+            <p className="s">{shownW?`${bwRead?"Weighed":"Last"} ${reminderDateLabel(shownW.date)}${!bwRead&&prevW!=null?` · ${prevW>0?"+":""}${prevW} lb since the one before`:""}`:"Start tracking your lean bulk"}</p>
+            {latest&&<><div className="wt-bar" aria-hidden="true"><i style={{transform:`scaleX(${bulkPct/100})`}}/></div><p className="s">Goal {PROFILE.currentWeight} → {PROFILE.goalWeight} lbs · {bulkPct>=100?"Goal reached":`${(PROFILE.goalWeight-latest.weight).toFixed(1)} lbs to go`} · {bulkPct}%</p></>}
+            <button type="button" className="btn q bw-card" style={{marginTop:14}} onClick={()=>setShowBwModal(true)}>Log body weight</button>
+            <p className="s" style={{marginTop:14}}>Targets ({effType==="rest"?"rest day":"gym day"}, lean bulk): {tgt.cal} cal, {tgt.prot}g protein, {tgt.carb}g carbs, {tgt.fat}g fat.</p>
+          </div>
+        </div>
+      </div>
+    </div>;
+  }
 
   return (
     <div>
@@ -2632,7 +3084,7 @@ function FitnessPage({ meals, setMeals, attend, setAttend, apiKey, favorites, se
       {/* Date nav */}
       <div style={{display:"flex",alignItems:"center",gap:10,padding:"0 16px 12px"}}>
         <button aria-label="Previous day" onClick={()=>navigateDay(off-1)} style={{background:"rgba(255,255,255,0.06)",backdropFilter:"blur(12px)",WebkitBackdropFilter:"blur(12px)",border:`1px solid rgba(255,255,255,0.12)`,color:C.text2,width:36,height:36,borderRadius:"50%",fontSize:18}}>‹</button>
-        <div style={{flex:1,textAlign:"center",fontSize:14,fontWeight:600,color:C.text}}>
+        <div className="date-nav-text" style={{flex:1,textAlign:"center",fontSize:14,fontWeight:600,color:C.text}}>
           {off===0?"Today · ":""}{DAYS_L[vdate.getDay()]}, {MONTHS_S[vdate.getMonth()]} {vdate.getDate()}
         </div>
         <button aria-label="Next day" onClick={()=>navigateDay(off+1)} style={{background:"rgba(255,255,255,0.06)",backdropFilter:"blur(12px)",WebkitBackdropFilter:"blur(12px)",border:`1px solid rgba(255,255,255,0.12)`,color:C.text2,width:36,height:36,borderRadius:"50%",fontSize:18}}>›</button>
@@ -2640,11 +3092,11 @@ function FitnessPage({ meals, setMeals, attend, setAttend, apiKey, favorites, se
       </div>
 
       <div className="day-window"><div key={dKey} className={direction>0?"day-slide-next":direction<0?"day-slide-prev":""}>
-      <div role="group" aria-label="Day activity" style={{display:"flex",gap:8,padding:"0 16px 10px"}}>
+      <div role="group" aria-label="Day activity" className="day-activity" style={{display:"flex",gap:8,padding:"0 16px 10px"}}>
         {[{key:"gym",label:"Gym"},{key:"rest",label:"Rest"}].map(opt=><button key={opt.key} aria-pressed={effType===opt.key} onClick={()=>{setDayOverrides(prev=>({...prev,[dKey]:{...(prev[dKey]||{}),type:opt.key}}));setShowSplit(false);playCue("select");}} style={{flex:1,padding:"10px",borderRadius:12,fontSize:12,fontWeight:700,background:effType===opt.key?"color-mix(in srgb, var(--c-primary) 12%, transparent)":"rgba(255,255,255,0.04)",border:`1px solid ${effType===opt.key?C.accent:C.border2}`,color:effType===opt.key?C.accent:C.text2}}>{opt.label}</button>)}
       </div>
       {/* Day banner */}
-      <div style={{margin:"0 16px 12px",borderRadius:20,padding:"16px 18px",background:`rgba(${effType==="combo"?"163,230,53":effType==="kb"?"74,222,128":effType==="gym"?"251,191,36":"163,230,53"},0.07)`,backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)",border:`1px solid rgba(${effType==="combo"?"163,230,53":effType==="kb"?"74,222,128":effType==="gym"?"251,191,36":"163,230,53"},0.22)`}}>
+      <div className="day-banner" style={{margin:"0 16px 12px",borderRadius:20,padding:"16px 18px",background:`rgba(${effType==="combo"?"163,230,53":effType==="kb"?"74,222,128":effType==="gym"?"251,191,36":"163,230,53"},0.07)`,backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)",border:`1px solid rgba(${effType==="combo"?"163,230,53":effType==="kb"?"74,222,128":effType==="gym"?"251,191,36":"163,230,53"},0.22)`}}>
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,marginBottom:8}}>
           <span style={{fontFamily:"'Syne',sans-serif",fontSize:20,fontWeight:900,letterSpacing:-0.5,color:col}}>{banLbl[effType]}</span>
           <button aria-expanded={showSplit} aria-controls="gym-split-options" onClick={()=>{setShowSplit(v=>!v);playCue("select");}} style={{fontSize:11,color:C.text2,padding:"8px 10px",borderRadius:10,border:`1px solid ${C.border2}`,background:"rgba(255,255,255,0.04)"}}>Choose split {showSplit?"⌃":"⌄"}</button>
@@ -2659,7 +3111,7 @@ function FitnessPage({ meals, setMeals, attend, setAttend, apiKey, favorites, se
       </div>
 
       {/* Macro targets banner */}
-      <div style={{margin:"0 16px 12px",background:"rgba(255,255,255,0.04)",backdropFilter:"blur(12px)",WebkitBackdropFilter:"blur(12px)",border:`1px solid rgba(255,255,255,0.09)`,borderRadius:16,padding:"10px 14px"}}>
+      <div className="macro-targets" style={{margin:"0 16px 12px",background:"rgba(255,255,255,0.04)",backdropFilter:"blur(12px)",WebkitBackdropFilter:"blur(12px)",border:`1px solid rgba(255,255,255,0.09)`,borderRadius:16,padding:"10px 14px"}}>
         <div style={{fontSize:10,color:C.text3,fontWeight:700,textTransform:"uppercase",letterSpacing:0.5,marginBottom:6}}>Today's Targets (Lean Bulk)</div>
         <div style={{display:"flex",gap:12,flexWrap:"wrap"}}>
           {[["🔥",tgt.cal,"cal"],["🍚",tgt.carb,"g carbs"],["💪",tgt.prot,"g protein"],["🥑",tgt.fat,"g fat"]].map(x=>(
@@ -2670,7 +3122,7 @@ function FitnessPage({ meals, setMeals, attend, setAttend, apiKey, favorites, se
 
       {/* Attendance */}
       {/* Attendance + Day Override */}
-      {info.isGym&&<div style={{margin:"0 16px 12px",background:"rgba(255,255,255,0.05)",backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)",border:`1px solid rgba(255,255,255,0.10)`,borderRadius:18,padding:"14px 16px",boxShadow:"0 4px 20px rgba(0,0,0,0.3)"}}>
+      {info.isGym&&<div className="attend-card" style={{margin:"0 16px 12px",background:"rgba(255,255,255,0.05)",backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)",border:`1px solid rgba(255,255,255,0.10)`,borderRadius:18,padding:"14px 16px",boxShadow:"0 4px 20px rgba(0,0,0,0.3)"}}>
         {info.isGym&&(
           <div>
             <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
@@ -2678,20 +3130,20 @@ function FitnessPage({ meals, setMeals, attend, setAttend, apiKey, favorites, se
               {info.isGym&&gymStreak>0&&<div style={{fontSize:11,fontWeight:800,color:C.amber,background:"color-mix(in srgb, var(--c-primary) 12%, transparent)",border:"1px solid color-mix(in srgb, var(--c-primary) 28%, transparent)",borderRadius:20,padding:"2px 9px"}}>🔥 {gymStreak} gym {gymStreak===1?"day":"days"}</div>}
             </div>
             <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:12}}>
-              {info.isGym&&<button onClick={()=>toggleAtt("gym")} style={{flex:1,minWidth:130,display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7,padding:"11px 8px",borderRadius:12,border:`1px solid ${attend[dKey]?.gym?"color-mix(in srgb, var(--c-primary) 40%, transparent)":"rgba(255,255,255,0.10)"}`,background:attend[dKey]?.gym?"color-mix(in srgb, var(--c-primary) 12%, transparent)":"rgba(255,255,255,0.04)",color:attend[dKey]?.gym?C.amber:C.text2,fontSize:13,fontWeight:700,animation:lastAtt==="gym"?"attMarkDone 0.55s ease":undefined,boxShadow:attend[dKey]?.gym?`0 0 18px color-mix(in srgb, var(--c-primary) 35%, transparent)`:undefined}}>{attend[dKey]?.gym?<CheckIcon size={15} color={C.amber}/>:<DumbbellIcon size={15} color={C.text2}/>}{attend[dKey]?.gym?"Gym done":"Mark Gym"}</button>}
+              {info.isGym&&<button className="attend-btn" onClick={()=>toggleAtt("gym")} style={{flex:1,minWidth:130,display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7,padding:"11px 8px",borderRadius:12,border:`1px solid ${attend[dKey]?.gym?"color-mix(in srgb, var(--c-primary) 40%, transparent)":"rgba(255,255,255,0.10)"}`,background:attend[dKey]?.gym?"color-mix(in srgb, var(--c-primary) 12%, transparent)":"rgba(255,255,255,0.04)",color:attend[dKey]?.gym?C.amber:C.text2,fontSize:13,fontWeight:700,animation:lastAtt==="gym"?"attMarkDone 0.55s ease":undefined,boxShadow:attend[dKey]?.gym?`0 0 18px color-mix(in srgb, var(--c-primary) 35%, transparent)`:undefined}}>{attend[dKey]?.gym?<CheckIcon size={15} color={C.amber}/>:<DumbbellIcon size={15} color={C.text2}/>}{attend[dKey]?.gym?"Gym done":"Mark Gym"}</button>}
             </div>
           </div>
         )}
       </div>}
 
       {/* Macro cards — useCountUp must live in a component, not inside .map() */}
-      <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:8,margin:"0 16px 14px"}}>
+      <div className="macro-grid" style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:8,margin:"0 16px 14px"}}>
         {macros.map(m=><MacroCard key={m.label} m={m} pct={pct}/>)}
       </div>
 
       {/* Log food */}
       <div style={{padding:"0 16px"}}>
-        <button onClick={()=>apiKey?setShowChat(true):onRequestApiKey()} style={{width:"100%",background:`linear-gradient(135deg,color-mix(in srgb, var(--c-action) 14%, transparent),rgba(20,184,166,0.08))`,backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)",border:"1px solid color-mix(in srgb, var(--c-action) 28%, transparent)",borderRadius:20,padding:"20px 20px",display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:16,boxShadow:"0 4px 24px color-mix(in srgb, var(--c-action) 10%, transparent)",animation:"glow 3s ease infinite"}}>
+        <button className="log-food" onClick={()=>apiKey?setShowChat(true):onRequestApiKey()} style={{width:"100%",background:`linear-gradient(135deg,color-mix(in srgb, var(--c-action) 14%, transparent),rgba(20,184,166,0.08))`,backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)",border:"1px solid color-mix(in srgb, var(--c-action) 28%, transparent)",borderRadius:20,padding:"20px 20px",display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:16,boxShadow:"0 4px 24px color-mix(in srgb, var(--c-action) 10%, transparent)",animation:"glow 3s ease infinite"}}>
           <div style={{textAlign:"left"}}>
             <div style={{fontSize:17,fontWeight:800,color:C.text,marginBottom:4}}>🤖 Log Food with AI</div>
             <div style={{fontSize:12,color:C.text2}}>Type any food · snap a photo · instant macros</div>
@@ -2714,7 +3166,7 @@ function FitnessPage({ meals, setMeals, attend, setAttend, apiKey, favorites, se
           const curMult = m._mult || 1;
           const isFav = favorites.some(f=>f.name===(m._base||m).name||f.name===m.name.replace(/ ×[\d.]+$/,""));
           return (
-          <div key={m.id} style={{background:"rgba(255,255,255,0.05)",backdropFilter:"blur(12px)",WebkitBackdropFilter:"blur(12px)",border:`1px solid ${isExp?"color-mix(in srgb, var(--c-action) 28%, transparent)":"rgba(255,255,255,0.09)"}`,borderRadius:16,marginBottom:8,overflow:"hidden",transition:"border 0.2s",animation:"cardRise 0.45s cubic-bezier(0.22,1,0.36,1) both",animationDelay:(Math.min(i,8)*40)+"ms"}}>
+          <div key={m.id} className="meal-card" style={{background:"rgba(255,255,255,0.05)",backdropFilter:"blur(12px)",WebkitBackdropFilter:"blur(12px)",border:`1px solid ${isExp?"color-mix(in srgb, var(--c-action) 28%, transparent)":"rgba(255,255,255,0.09)"}`,borderRadius:16,marginBottom:8,overflow:"hidden",transition:"border 0.2s",animation:"cardRise 0.45s cubic-bezier(0.22,1,0.36,1) both",animationDelay:(Math.min(i,8)*40)+"ms"}}>
             {/* Tap header to expand */}
             <div onClick={()=>{setExpandedMeal(isExp?null:m.id);setCustomServ("");}} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"13px 14px",cursor:"pointer"}}>
               <div style={{flex:1,minWidth:0}}>
@@ -2759,7 +3211,7 @@ function FitnessPage({ meals, setMeals, attend, setAttend, apiKey, favorites, se
 
       {/* Weight log shortcut */}
       <div style={{margin:"12px 16px 0"}}>
-        <button onClick={()=>setShowBwModal(true)} style={{width:"100%",background:"color-mix(in srgb, var(--c-action) 7%, transparent)",backdropFilter:"blur(12px)",WebkitBackdropFilter:"blur(12px)",border:"1px solid color-mix(in srgb, var(--c-action) 18%, transparent)",borderRadius:16,padding:"13px 16px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+        <button className="bw-card" onClick={()=>setShowBwModal(true)} style={{width:"100%",background:"color-mix(in srgb, var(--c-action) 7%, transparent)",backdropFilter:"blur(12px)",WebkitBackdropFilter:"blur(12px)",border:"1px solid color-mix(in srgb, var(--c-action) 18%, transparent)",borderRadius:16,padding:"13px 16px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
           <div style={{textAlign:"left"}}>
             <div style={{fontSize:14,fontWeight:700,color:C.text}}>⚖️ Log Body Weight</div>
             <div style={{fontSize:11,color:C.text3,marginTop:2}}>{bwLog&&bwLog.length>0?`Last: ${bwLog[bwLog.length-1].weight} lbs on ${bwLog[bwLog.length-1].date}`:"Start tracking your lean bulk progress"}</div>
@@ -2809,7 +3261,7 @@ function FitnessPage({ meals, setMeals, attend, setAttend, apiKey, favorites, se
             <div style={{fontSize:12,color:C.text2,lineHeight:1.4}}>No favorites yet. Tap a logged meal, then <strong style={{color:C.amber}}>Save to Library</strong> to quick-add it any day.</div>
           </div>
         ):favorites.map((fav)=>(
-            <div key={fav.name} style={{background:"rgba(255,255,255,0.04)",backdropFilter:"blur(12px)",WebkitBackdropFilter:"blur(12px)",border:`1px solid rgba(255,255,255,0.09)`,borderRadius:14,padding:"12px 14px",marginBottom:8,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+            <div key={fav.name} className="fav-card" style={{background:"rgba(255,255,255,0.04)",backdropFilter:"blur(12px)",WebkitBackdropFilter:"blur(12px)",border:`1px solid rgba(255,255,255,0.09)`,borderRadius:14,padding:"12px 14px",marginBottom:8,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
               <div>
                 <div style={{fontSize:13,fontWeight:600,color:C.text}}>{fav.name}</div>
                 <div style={{fontSize:11,color:C.text3,marginTop:2}}>{fav.cal} cal · {fav.prot}g P · {fav.carb}g C · {fav.fat}g F</div>
@@ -2835,7 +3287,7 @@ function FitnessPage({ meals, setMeals, attend, setAttend, apiKey, favorites, se
 function SupplementList({ items, onReorder, todayChecked, toggle, removeSupp }) {
   const {rowEls,rowStyle,handle}=usePointerReorder(items,onReorder);
   return items.map((s,i)=>(
-    <div key={s.id} ref={el=>rowEls.current[i]=el}
+    <div key={s.id} ref={el=>rowEls.current[i]=el} className="supp-row" data-done={!!todayChecked[s.id]}
       style={{display:"flex",alignItems:"center",gap:12,padding:"13px 14px",background:todayChecked[s.id]?"color-mix(in srgb, var(--c-good) 8%, transparent)":"rgba(255,255,255,0.04)",backdropFilter:"blur(12px)",WebkitBackdropFilter:"blur(12px)",border:`1px solid ${todayChecked[s.id]?"color-mix(in srgb, var(--c-good) 28%, transparent)":"rgba(255,255,255,0.09)"}`,borderRadius:16,marginBottom:8,transition:"background 0.3s,border 0.3s,box-shadow 0.3s",boxShadow:todayChecked[s.id]?"0 2px 16px color-mix(in srgb, var(--c-good) 12%, transparent)":undefined,borderLeft:"3px solid transparent",...rowStyle(i)}}>
       {handle(i,s.name)}
       <button aria-label={`Mark ${s.name} ${todayChecked[s.id]?"not taken":"taken"}`} aria-pressed={!!todayChecked[s.id]} onClick={()=>toggle(s.id)} style={{width:44,height:44,borderRadius:"50%",border:`2px solid ${todayChecked[s.id]?C.green:C.border2}`,background:todayChecked[s.id]?`linear-gradient(135deg,${C.green},${C.teal})`:"transparent",flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center",fontSize:15,fontWeight:800,color:todayChecked[s.id]?"var(--on-accent)":"transparent",transition:"all 0.25s",boxShadow:todayChecked[s.id]?`0 0 10px color-mix(in srgb, var(--c-good) 40%, transparent)`:undefined}}>
@@ -2850,6 +3302,19 @@ function SupplementList({ items, onReorder, todayChecked, toggle, removeSupp }) 
   ));
 }
 
+// UFC Stack: the climb up the ridge follows how much of today's stack is taken.
+const UFC_CLIMB="M0 236C70 226 110 204 170 210S260 170 320 176S420 122 480 134S590 100 640 106S740 66 800 74S920 34 1000 30";
+function UfcClimb({ frac }) {
+  const box=useRef(null),run=useRef(null);
+  React.useLayoutEffect(()=>{const p=run.current,q=p.getPointAtLength(p.getTotalLength()*frac);box.current.style.setProperty("--x",q.x/10+"%");box.current.style.setProperty("--y",q.y/2.7+"%");},[frac]);
+  return <div className="climb supp-progress" ref={box} role="img" aria-label={`${Math.round(frac*100)}% of today's stack taken`}>
+    <img src={UFC_A+"art/stack/ridges.webp"} alt="" decoding="async"/><div className="sun"/>
+    <svg viewBox="0 0 1000 270" preserveAspectRatio="none" aria-hidden="true"><path d={UFC_CLIMB} fill="none" stroke="#fff6" strokeWidth="2" vectorEffect="non-scaling-stroke"/></svg>
+    <svg className="run" viewBox="0 0 1000 270" preserveAspectRatio="none" aria-hidden="true"><path ref={run} d={UFC_CLIMB} fill="none" stroke="#00ffa3" strokeWidth="5" vectorEffect="non-scaling-stroke"/></svg>
+    <span className="dot"/><div className="pc d">{frac===1?"Summit":Math.round(frac*100)+"%"}</div>
+  </div>;
+}
+
 function SupplementsPage({ supps, setSupps, checked, setChecked }) {
   const today = tdk();
   const total = supps.length;
@@ -2862,7 +3327,9 @@ function SupplementsPage({ supps, setSupps, checked, setChecked }) {
   const [newDose, setNewDose] = useState("");
   const [newTime, setNewTime] = useState("morning");
 
-  const toggle = (id) => { haptic();playCue(todayChecked[id]?"select":"complete"); setChecked(prev=>{const tc=prev[today]||{};return{...prev,[today]:{...tc,[id]:!tc[id]}};}); };
+  const ufc=useUfc();
+  const [capMore,setCapMore]=useState(null);
+  const toggle = (id) => { haptic();if(!ufc)playCue(todayChecked[id]?"select":"complete"); setChecked(prev=>{const tc=prev[today]||{};return{...prev,[today]:{...tc,[id]:!tc[id]}};}); };
   const removeSupp = (id) => setSupps(prev=>prev.filter(s=>s.id!==id));
   const addSupp = () => {
     if (!newName.trim()) return;
@@ -2876,7 +3343,9 @@ function SupplementsPage({ supps, setSupps, checked, setChecked }) {
   const takenE = evening.filter(s=>todayChecked[s.id]).length;
 
   useEffect(() => {
-    if (taken === total && total > 0 && typeof confetti !== 'undefined') {
+    // UFC: no confetti; the dawn reaching the summit is the reward.
+    if (taken === total && total > 0 && ufc) ufcFx("swell",.4);
+    else if (taken === total && total > 0 && typeof confetti !== 'undefined') {
       confetti({ particleCount: 90, spread: 75, origin: { y: 0.55 } });
     }
   }, [taken, total]);
@@ -2886,6 +3355,36 @@ function SupplementsPage({ supps, setSupps, checked, setChecked }) {
     let i=0;return prev.map(s=>ids.has(s.id)?byId.get(ordered[i++].id):s);
   });
 
+
+  if(ufc){
+    const caps=list=>list.length===0?null:<div className="caps">{list.map((s,i)=>{const on=!!todayChecked[s.id];return <div key={s.id} className={"cap supp-row"+(on?" on":"")} data-done={on} style={{"--k":UFC_PILLS[supps.indexOf(s)%UFC_PILLS.length]}}>
+      <button type="button" className="hit" aria-label={`Mark ${s.name} ${on?"not taken":"taken"}`} aria-pressed={on} onClick={()=>toggle(s.id)}/>
+      <UfcBox/><span className="pill" aria-hidden="true"><i className="a"/><i className="z"/></span><b className="d">{s.name}</b><span className="s">{s.dose}</span>
+      <button type="button" className="more" aria-label={`More actions for ${s.name}`} onClick={e=>setCapMore({s,list,i,trigger:e.currentTarget})}>⋯</button>
+    </div>;})}</div>;
+    const swap=(list,i,d)=>{const g=[...list];[g[i],g[i+d]]=[g[i+d],g[i]];reorderSupps(g);haptic(12);};
+    return <div className="ufc-ui supplements-layout" data-ufc="supplements">
+      <UfcHeader page="supplements" title="Stack" meta={ufcDateLine()}/>
+      <div className="wrap">
+        <UfcClimb frac={total?taken/total:0}/>
+        <div className="h"><h2 className="d">Morning</h2></div>
+        {caps(morning)||<p className="s empty">Nothing in the morning stack.</p>}
+        <div className="h"><h2 className="d">Evening</h2><button type="button" className="btn q supp-add" onClick={()=>setShowAdd(true)}>Add supplement</button></div>
+        {caps(evening)||<p className="s empty">Nothing in the evening stack.</p>}
+        <p className="s note supp-note">Lean bulk stack: take creatine, vitamin D, omega-3 and zinc with your first meal. Magnesium 30 to 60 minutes before bed for recovery and sleep.</p>
+      </div>
+      {showAdd&&<GoalSheet form title="Add supplement" onClose={()=>setShowAdd(false)}><form onSubmit={e=>{e.preventDefault();addSupp();}}>
+        <label>Name<input type="text" value={newName} onChange={e=>setNewName(e.target.value)} placeholder="Creatine" required/></label>
+        <label>Dose<input type="text" value={newDose} onChange={e=>setNewDose(e.target.value)} placeholder="5 g"/></label>
+        <fieldset><legend>When</legend><UfcSeg label="When" options={[["morning","Morning"],["evening","Evening"]]} value={newTime} onChange={setNewTime}/></fieldset>
+        <div className="ac"><button type="button" className="btn q" onClick={()=>setShowAdd(false)}>Cancel</button><button type="submit" className="btn">Add supplement</button></div>
+      </form></GoalSheet>}
+      {capMore&&<UfcActions title={capMore.s.name} returnTo={capMore.trigger} onClose={()=>setCapMore(null)} actions={[
+        {label:"Move earlier",disabled:capMore.i===0,run:()=>swap(capMore.list,capMore.i,-1)},
+        {label:"Move later",disabled:capMore.i>=capMore.list.length-1,run:()=>swap(capMore.list,capMore.i,1)},
+        {label:"Remove",run:()=>removeSupp(capMore.s.id)}]}/>}
+    </div>;
+  }
 
   return (
     <div className="supplements-layout">
@@ -2899,7 +3398,7 @@ function SupplementsPage({ supps, setSupps, checked, setChecked }) {
       </div>
 
       {/* Progress */}
-      <div style={{margin:"0 16px 16px",background:taken===total&&total>0?"color-mix(in srgb, var(--c-primary) 8%, transparent)":"rgba(255,255,255,0.06)",backdropFilter:"blur(20px)",WebkitBackdropFilter:"blur(20px)",border:`1px solid ${taken===total&&total>0?"color-mix(in srgb, var(--c-primary) 35%, transparent)":"rgba(255,255,255,0.12)"}`,borderRadius:20,padding:"16px 18px",boxShadow:taken===total&&total>0?"0 8px 32px color-mix(in srgb, var(--c-primary) 15%, transparent),inset 0 1px 0 rgba(255,255,255,0.08)":"0 8px 32px rgba(0,0,0,0.4),inset 0 1px 0 rgba(255,255,255,0.07)",transition:"all 0.4s"}}>
+      <div className="supp-progress" style={{margin:"0 16px 16px",background:taken===total&&total>0?"color-mix(in srgb, var(--c-primary) 8%, transparent)":"rgba(255,255,255,0.06)",backdropFilter:"blur(20px)",WebkitBackdropFilter:"blur(20px)",border:`1px solid ${taken===total&&total>0?"color-mix(in srgb, var(--c-primary) 35%, transparent)":"rgba(255,255,255,0.12)"}`,borderRadius:20,padding:"16px 18px",boxShadow:taken===total&&total>0?"0 8px 32px color-mix(in srgb, var(--c-primary) 15%, transparent),inset 0 1px 0 rgba(255,255,255,0.08)":"0 8px 32px rgba(0,0,0,0.4),inset 0 1px 0 rgba(255,255,255,0.07)",transition:"all 0.4s"}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}>
           <div style={{fontSize:15,fontWeight:800,color:taken===total&&total>0?C.amber:C.text}}>
             {taken===total&&total>0?"✨ All done today!":taken+"/"+total+" taken"}
@@ -2917,7 +3416,7 @@ function SupplementsPage({ supps, setSupps, checked, setChecked }) {
           <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
             <div className="pill-badge">
               <span style={{fontSize:12}}>🌅</span>
-              <span style={{fontSize:11,color:C.amber,fontWeight:700,letterSpacing:0.5}}>Morning Stack</span>
+              <span className="sect-heading" style={{fontSize:11,color:C.amber,fontWeight:700,letterSpacing:0.5}}>Morning Stack</span>
               <span style={{fontSize:11,color:C.text3}}>{takenM}/{morning.length}</span>
             </div>
           </div>
@@ -2931,7 +3430,7 @@ function SupplementsPage({ supps, setSupps, checked, setChecked }) {
           <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
             <div className="pill-badge">
               <span style={{fontSize:12}}>🌙</span>
-              <span style={{fontSize:11,color:C.accent,fontWeight:700,letterSpacing:0.5}}>Evening Stack</span>
+              <span className="sect-heading" style={{fontSize:11,color:C.accent,fontWeight:700,letterSpacing:0.5}}>Evening Stack</span>
               <span style={{fontSize:11,color:C.text3}}>{takenE}/{evening.length}</span>
             </div>
           </div>
@@ -2942,11 +3441,11 @@ function SupplementsPage({ supps, setSupps, checked, setChecked }) {
       {/* Add supplement */}
       <div style={{padding:"0 16px",marginBottom:16}}>
         {!showAdd?(
-          <button onClick={()=>setShowAdd(true)} style={{width:"100%",background:"color-mix(in srgb, var(--c-action) 8%, transparent)",backdropFilter:"blur(8px)",border:"1px solid color-mix(in srgb, var(--c-action) 20%, transparent)",borderRadius:16,padding:"14px 0",fontSize:14,fontWeight:700,color:C.accent}}>
+          <button className="supp-add" onClick={()=>setShowAdd(true)} style={{width:"100%",background:"color-mix(in srgb, var(--c-action) 8%, transparent)",backdropFilter:"blur(8px)",border:"1px solid color-mix(in srgb, var(--c-action) 20%, transparent)",borderRadius:16,padding:"14px 0",fontSize:14,fontWeight:700,color:C.accent}}>
             + Add Supplement
           </button>
         ):(
-          <div style={{background:"rgba(255,255,255,0.05)",backdropFilter:"blur(20px)",WebkitBackdropFilter:"blur(20px)",border:`1px solid rgba(255,255,255,0.13)`,borderRadius:18,padding:16,boxShadow:"0 8px 32px rgba(0,0,0,0.4)"}}>
+          <div className="supp-form" style={{background:"rgba(255,255,255,0.05)",backdropFilter:"blur(20px)",WebkitBackdropFilter:"blur(20px)",border:`1px solid rgba(255,255,255,0.13)`,borderRadius:18,padding:16,boxShadow:"0 8px 32px rgba(0,0,0,0.4)"}}>
             <div style={{fontSize:13,fontWeight:700,color:C.text,marginBottom:12}}>New Supplement</div>
             <input placeholder="Name (e.g. Creatine)" value={newName} onChange={e=>setNewName(e.target.value)} style={{width:"100%",background:"rgba(255,255,255,0.06)",border:`1px solid rgba(255,255,255,0.14)`,borderRadius:12,padding:"10px 12px",fontSize:14,color:C.text,marginBottom:8}}/>
             <input placeholder="Dose (e.g. 5g)" value={newDose} onChange={e=>setNewDose(e.target.value)} style={{width:"100%",background:"rgba(255,255,255,0.06)",border:`1px solid rgba(255,255,255,0.14)`,borderRadius:12,padding:"10px 12px",fontSize:14,color:C.text,marginBottom:10}}/>
@@ -2966,16 +3465,17 @@ function SupplementsPage({ supps, setSupps, checked, setChecked }) {
       </div>
 
       {/* Note */}
-      <div style={{margin:"0 16px 16px",background:"rgba(255,255,255,0.04)",backdropFilter:"blur(12px)",WebkitBackdropFilter:"blur(12px)",border:`1px solid rgba(255,255,255,0.09)`,borderRadius:16,padding:"12px 14px"}}>
+      <div className="supp-note" style={{margin:"0 16px 16px",background:"rgba(255,255,255,0.04)",backdropFilter:"blur(12px)",WebkitBackdropFilter:"blur(12px)",border:`1px solid rgba(255,255,255,0.09)`,borderRadius:16,padding:"12px 14px"}}>
         <div style={{fontSize:11,color:C.text3,lineHeight:1.7}}>
-          💡 <strong style={{color:C.text2}}>Lean bulk stack:</strong> Take creatine + vitamin D + omega-3 + zinc with your first meal. Magnesium 30–60 min before bed for recovery and sleep quality.
+          {"💡 "}<strong style={{color:C.text2}}>Lean bulk stack:</strong> Take creatine + vitamin D + omega-3 + zinc with your first meal. Magnesium 30–60 min before bed for recovery and sleep quality.
         </div>
       </div>
     </div>
   );
 }
 
-function WeeklyPlanner({ selectedDate, onSelect, habits, planner, setPlanner, clipboard, setClipboard, setReminderView }) {
+function WeeklyPlanner({ selectedDate, onSelect, habits, habitChecked={}, planner, setPlanner, clipboard, setClipboard, setReminderView }) {
+  const ufc=useUfc();
   const date=new Date(selectedDate+"T12:00:00"),monday=weekStartKey(selectedDate),days=Array.from({length:7},(_,i)=>shiftDateKey(monday,i)),day=planner[selectedDate]||{};
   const copy=()=>{
     const habitTimes=Object.fromEntries(habitsForDay(habits,day,selectedDate).filter(h=>h.scope==="everyday").map(h=>[h.id,habitSlot(h,day)]));
@@ -2998,14 +3498,30 @@ function WeeklyPlanner({ selectedDate, onSelect, habits, planner, setPlanner, cl
     haptic();playCue("save");toast(clipboard.kind==="habit"?"Habit pasted — unchecked":"Day pasted — completion marks kept","success");
   };
   const rangeDate=key=>new Date(key+"T12:00:00").toLocaleDateString("en-US",{month:"long",day:"numeric",...(key.slice(0,4)!==days[6].slice(0,4)?{year:"numeric"}:{})});
-  return <section aria-label="Weekly planner" style={{margin:"12px 20px 0",padding:16,borderRadius:20,border:`1px solid ${C.border2}`,background:"rgba(255,255,255,0.04)"}}>
+  if(ufc){
+    const t=tdk(),a=new Date(days[0]+"T12:00:00"),b=new Date(days[6]+"T12:00:00");
+    const range=`${MONTHS_L[a.getMonth()]} ${a.getDate()} to ${a.getMonth()===b.getMonth()?b.getDate():`${MONTHS_L[b.getMonth()]} ${b.getDate()}`}`;
+    return <section aria-label="Weekly planner" className="weekly-planner">
+      <div className="h"><h2 className="d">This week</h2><div className="wn"><button type="button" className="btn q" aria-label="Previous week" onClick={()=>{onSelect(shiftDateKey(selectedDate,-7));setReminderView("week");playCue("select");}}>←</button><span>{range}</span><button type="button" className="btn q" aria-label="Next week" onClick={()=>{onSelect(shiftDateKey(selectedDate,7));setReminderView("week");playCue("select");}}>→</button></div></div>
+      <div className="wk" role="group" aria-label="Days of the week">{days.map(key=>{const d=new Date(key+"T12:00:00"),list=habitsForDay(habits,planner[key],key),complete=list.length>0&&list.every(h=>(habitChecked[key]||{})[h.id]);
+        return <button key={key} type="button" className="planner-day" data-today={key===t||undefined} data-complete={complete||undefined} aria-pressed={key===selectedDate} aria-label={d.toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"})+(complete?", all habits done":"")} onClick={()=>{onSelect(key);playCue("select");}}>
+          <span>{DAYS_L[d.getDay()].slice(0,3)}</span><b className="d">{d.getDate()}</b>{complete&&<i aria-hidden="true">✓</i>}</button>;})}</div>
+      <div className="wt">
+        <button type="button" className="btn q" onClick={()=>{onSelect(t);setReminderView("day");playCue("select");}}>Today</button>
+        <button type="button" className="btn q" aria-label="Copy day" onClick={copy}>Copy day</button>
+        <button type="button" className="btn q" disabled={!clipboard||(clipboard.kind!=="habit"&&clipboard.from===selectedDate)} onClick={paste}>{clipboard?.kind==="habit"?"Paste habit":"Paste day"}</button>
+        {clipboard&&<p className="s">{clipboard.kind==="habit"?`Copied ${clipboard.habit.emoji||"🎯"} ${clipboard.habit.name}. Paste it here or on another day.`:`Copied ${rangeDate(clipboard.from)}. Choose another day, then paste.`}</p>}
+      </div>
+    </section>;
+  }
+  return <section aria-label="Weekly planner" className="weekly-planner" style={{margin:"12px 20px 0",padding:16,borderRadius:20,border:`1px solid ${C.border2}`,background:"rgba(255,255,255,0.04)"}}>
     <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:6}}>
       <button className="planner-action" aria-label="Previous week" onClick={()=>{onSelect(shiftDateKey(selectedDate,-7));setReminderView("week");playCue("select");}}>‹</button>
-      <div style={{textAlign:"center",flex:1,minWidth:0}}><div style={{fontSize:10,fontWeight:500,color:C.text2,marginBottom:6}}>Weekly planner</div><div style={{fontSize:20,fontWeight:800,color:C.text,lineHeight:1.3,letterSpacing:-.5}}>{rangeDate(days[0])} – {rangeDate(days[6])}, {new Date(days[6]+"T12:00:00").getFullYear()}</div></div>
+      <div style={{textAlign:"center",flex:1,minWidth:0}}><div className="sect-label" style={{fontSize:10,fontWeight:500,color:C.text2,marginBottom:6}}>Weekly planner</div><div style={{fontSize:20,fontWeight:800,color:C.text,lineHeight:1.3,letterSpacing:-.5}}>{rangeDate(days[0])} – {rangeDate(days[6])}, {new Date(days[6]+"T12:00:00").getFullYear()}</div></div>
       <button className="planner-action" aria-label="Next week" onClick={()=>{onSelect(shiftDateKey(selectedDate,7));setReminderView("week");playCue("select");}}>›</button>
     </div>
     <div role="group" aria-label="Days of the week" style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:4,marginTop:14}}>
-      {days.map(key=>{const d=new Date(key+"T12:00:00"),active=key===selectedDate,count=planner[key]?.habits?.length||0;return <button key={key} aria-label={d.toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"})} aria-pressed={active} onClick={()=>{onSelect(key);playCue("select");}} style={{minWidth:0,padding:"9px 0 7px",borderRadius:11,background:active?"color-mix(in srgb, var(--c-2) 18%, transparent)":"rgba(255,255,255,0.02)",border:`1px solid ${active?C.violet:key===tdk()?C.border2:"transparent"}`,color:active?C.text:C.text2}}><span style={{display:"block",fontSize:11,fontWeight:700}}>{DAYS_L[d.getDay()].slice(0,3)}</span><span style={{display:"block",fontSize:23,fontWeight:800,marginTop:5}}>{d.getDate()}</span><span style={{display:"block",width:3,height:3,borderRadius:9,margin:"5px auto 0",background:count?C.violet:"transparent"}}/></button>;})}
+      {days.map(key=>{const d=new Date(key+"T12:00:00"),active=key===selectedDate,count=planner[key]?.habits?.length||0,dayList=habitsForDay(habits,planner[key],key),complete=dayList.length>0&&dayList.every(h=>(habitChecked[key]||{})[h.id]);return <button key={key} className="planner-day" data-today={key===tdk()} data-has={count>0} data-complete={complete||undefined} aria-label={d.toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"})} aria-pressed={active} onClick={()=>{onSelect(key);playCue("select");}} style={{minWidth:0,padding:"9px 0 7px",borderRadius:11,background:active?"color-mix(in srgb, var(--c-2) 18%, transparent)":"rgba(255,255,255,0.02)",border:`1px solid ${active?C.violet:key===tdk()?C.border2:"transparent"}`,color:active?C.text:C.text2}}><span style={{display:"block",fontSize:11,fontWeight:700}}>{DAYS_L[d.getDay()].slice(0,3)}</span><span style={{display:"block",fontSize:23,fontWeight:800,marginTop:5}}>{d.getDate()}</span><span style={{display:"block",width:3,height:3,borderRadius:9,margin:"5px auto 0",background:count?C.violet:"transparent"}}/></button>;})}
     </div>
     <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:12}}>
       <button className="planner-action planner-secondary" onClick={()=>{onSelect(tdk());setReminderView("day");playCue("select");}}>Today</button>
@@ -3017,7 +3533,8 @@ function WeeklyPlanner({ selectedDate, onSelect, habits, planner, setPlanner, cl
 }
 
 function UrgentReminders({ reminders, setReminders, selectedDate, view, setView }) {
-  const [form,setForm]=useState(null),[text,setText]=useState("");
+  const ufc=useUfc();
+  const [form,setForm]=useState(null),[text,setText]=useState(""),[more,setMore]=useState(null);
   const [scope,setScope]=useState("day"),[start,setStart]=useState(selectedDate),[end,setEnd]=useState(selectedDate),[error,setError]=useState("");
   const trigger=useRef(null);
   const visible=reminders.map(r=>({reminder:r,dates:reminderViewDates(r,selectedDate,view)})).filter(r=>r.dates.length).sort((a,b)=>Number(reminderComplete(a.reminder,a.dates))-Number(reminderComplete(b.reminder,b.dates)));
@@ -3039,38 +3556,58 @@ function UrgentReminders({ reminders, setReminders, selectedDate, view, setView 
     setReminders(prev=>prev.map(x=>x.id===r.id?{...x,completedDates:{...(x.completedDates||{}),...Object.fromEntries(dates.map(date=>[date,!done]))}}:x));
     haptic();playCue(done?"select":"complete");
   };
-  return <>
-    <div role="group" aria-label="Reminder view" style={{display:"flex",alignItems:"center",gap:4,margin:"12px 20px 0",minHeight:44}}>
-      <span style={{fontSize:11,color:C.text2,marginRight:4}}>Reminders</span>
-      {["day","week"].map(mode=><button key={mode} className="planner-action planner-secondary" aria-label={`Show reminders for ${mode}`} aria-pressed={view===mode} onClick={()=>setView(mode)} style={{background:view===mode?"rgba(255,255,255,.07)":"transparent",color:view===mode?C.text:C.text2}}>{mode==="day"?"Day":"Week"}</button>)}
-      {!visible.length&&<button aria-label="Add urgent reminder" className="planner-action planner-secondary" onClick={e=>open(null,e.currentTarget)} style={{marginLeft:"auto",color:"#fda4af"}}>⚠ + Reminder</button>}
-    </div>
-    {visible.length>0&&<section aria-label="Urgent Reminders" style={{margin:"8px 20px 0",padding:16,borderRadius:18,background:"#290d15",border:"2px solid #fb7185",boxShadow:"0 6px 24px rgba(251,113,133,.12)"}}>
-      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}><div><h2 style={{fontSize:18,fontWeight:900,letterSpacing:1.2,color:"#fda4af"}}><span aria-hidden="true">⚠️</span> URGENT</h2><div style={{fontSize:11,color:"#fecdd3",marginTop:4}}>Urgent Reminders · {visible.filter(({reminder:r,dates})=>!reminderComplete(r,dates)).length} pending</div></div><button aria-label="Add urgent reminder" onClick={e=>open(null,e.currentTarget)} style={{minHeight:44,padding:"8px 10px",border:"1px solid #fb7185",borderRadius:10,fontSize:12,fontWeight:700,color:"#fff",background:"#4c1523"}}>+ Add</button></div>
-      {visible.map(({reminder:r,dates})=>{
-        const done=reminderComplete(r,dates),count=dates.filter(date=>r.completedDates?.[date]??r.done??false).length;
-        return <div key={r.id} style={{display:"flex",alignItems:"center",gap:8,paddingTop:12,marginTop:12,borderTop:"1px solid rgba(251,113,133,.25)",opacity:done?0.65:1}}>
-          <button role="checkbox" aria-checked={done} aria-label={`Complete urgent reminder ${r.text}`} onClick={()=>toggle(r,dates)} style={{width:44,height:44,flexShrink:0,border:`2px solid ${done?"#a7f3d0":"#fb7185"}`,borderRadius:10,color:done?"#a7f3d0":"#fff",background:done?"rgba(167,243,208,.12)":"#4c1523",fontSize:24,transition:"background .2s,border-color .2s",boxShadow:done?"0 0 12px rgba(167,243,208,.12)":"none"}}>{done?"✓":<span aria-hidden="true">□</span>}</button>
-          <div style={{flex:1,minWidth:0}}><span style={{fontSize:14,fontWeight:800,textTransform:"uppercase",overflowWrap:"anywhere",lineHeight:1.5,color:"#fff",textDecoration:done?"line-through":"none"}}>{r.text}</span><div style={{fontSize:10,color:"#fecdd3",marginTop:4,lineHeight:1.5,overflowWrap:"anywhere"}}>{reminderScopeLabel(r)}{view==="week"&&dates.length>1?` · ${count}/${dates.length} days done`:""}</div></div>
-          <button aria-label={`Edit urgent reminder ${r.text}`} onClick={e=>open(r,e.currentTarget)} style={{minWidth:44,minHeight:44,fontSize:11,color:"#fecdd3"}}>Edit</button><button aria-label={`Delete urgent reminder ${r.text}`} onClick={()=>{setReminders(prev=>prev.filter(x=>x.id!==r.id));haptic();}} style={{minWidth:44,minHeight:44,fontSize:22,color:"#fecdd3"}}>×</button>
-        </div>;
-      })}
-    </section>}
-    {form&&<GoalSheet title={form==="new"?"Add urgent reminder":"Edit urgent reminder"} returnTo={trigger.current} onClose={()=>setForm(null)}>
+  const pendingCount=visible.filter(({reminder:r,dates})=>!reminderComplete(r,dates)).length;
+  function formJSX(){return form&&<GoalSheet form title={ufc?(form==="new"?"Add reminder":"Edit reminder"):form==="new"?"Add urgent reminder":"Edit urgent reminder"} returnTo={trigger.current} onClose={()=>setForm(null)}>
       <form onSubmit={save}>
-        <label>Reminder<input className="planner-title" aria-label="Urgent reminder text" value={text} onChange={e=>setText(e.target.value)} placeholder="What needs your attention?" required/></label>
-        <label style={{display:"block",marginTop:12}}>Applies to<select className="planner-title" aria-label="Reminder scope" value={scope} onChange={e=>{setScope(e.target.value);setError("");}}><option value="day">A specific day</option><option value="week">A specific week</option><option value="range">Custom duration</option><option value="everyday">Every day</option></select></label>
+        <label>{ufc?"What needs your attention?":"Reminder"}<input className="planner-title" aria-label="Urgent reminder text" value={text} onChange={e=>setText(e.target.value)} placeholder={ufc?"Renew gym membership":"What needs your attention?"} required/></label>
+        {ufc?<fieldset><legend>Applies to</legend><UfcSeg label="Reminder scope" options={[["day","One day"],["week","One week"],["range","Date range"],["everyday","Every day"]]} value={scope} onChange={v=>{setScope(v);setError("");}}/></fieldset>:<label style={{display:"block",marginTop:12}}>Applies to<select className="planner-title" aria-label="Reminder scope" value={scope} onChange={e=>{setScope(e.target.value);setError("");}}><option value="day">A specific day</option><option value="week">A specific week</option><option value="range">Custom duration</option><option value="everyday">Every day</option></select></label>}
         {scope!=="everyday"&&<label style={{display:"block",marginTop:12}}>{scope==="week"?"Choose any date in the week":scope==="range"?"Start date":"Date"}<input type="date" className="planner-title" aria-label={scope==="week"?"Reminder week date":"Reminder start date"} value={start} onChange={e=>{setStart(e.target.value);setError("");}} required/></label>}
         {scope==="week"&&start&&<p style={{fontSize:11,color:C.text2,marginTop:8}}>{reminderDateLabel(weekStartKey(start))} – {reminderDateLabel(shiftDateKey(weekStartKey(start),6))} · Monday–Sunday</p>}
         {scope==="range"&&<label style={{display:"block",marginTop:12}}>End date<input type="date" className="planner-title" aria-label="Reminder end date" value={end} onChange={e=>{setEnd(e.target.value);setError("");}} required/></label>}
         {error&&<p role="alert" style={{fontSize:12,color:"#fda4af",marginTop:10}}>{error}</p>}
-        <div style={{display:"flex",gap:8,marginTop:14}}><button className="planner-action" type="submit">Save reminder</button><button className="planner-action planner-secondary" type="button" onClick={()=>setForm(null)}>Cancel</button></div>
+        {ufc?<div className="ac"><button type="button" className="btn q" onClick={()=>setForm(null)}>Cancel</button><button type="submit" className="btn">Save reminder</button></div>:<div style={{display:"flex",gap:8,marginTop:14}}><button className="planner-action" type="submit">Save reminder</button><button className="planner-action planner-secondary" type="button" onClick={()=>setForm(null)}>Cancel</button></div>}
       </form>
-    </GoalSheet>}
+    </GoalSheet>;}
+  const del=r=>{setReminders(prev=>prev.filter(x=>x.id!==r.id));haptic();};
+  if(ufc){
+    const t=tdk(),formSheet=formJSX();
+    return <>
+      <div className="h"><h2 className="d">Urgent</h2><div className="hx"><UfcSeg className="sm reminder-view" label="Reminder view" options={[["day","Day"],["week","Week"]]} value={view} onChange={setView}/><button type="button" className="btn q" aria-label="Add urgent reminder" onClick={e=>open(null,e.currentTarget)}>Add reminder</button></div></div>
+      {visible.length===0?<p className="s empty">Nothing urgent {view==="week"?"this week":"on this day"}.</p>:<section aria-label="Urgent Reminders" className="urgent-panel" data-pending={pendingCount}>{visible.map(({reminder:r,dates})=>{
+        const done=reminderComplete(r,dates),count=dates.filter(date=>r.completedDates?.[date]??r.done??false).length;
+        const st=done?"Handled":dates.length>1?`${count}/${dates.length} done`:dates[0]===t?"Due today":"Due";
+        return <div key={r.id} className={"r u urgent-row"+(done?" on":"")} data-done={done} onClick={()=>toggle(r,dates)}>
+          <button type="button" className="hit urgent-check" role="checkbox" aria-checked={done} aria-label={`Complete urgent reminder ${r.text}`}><UfcBox/></button>
+          <span className="nm d"><span className="ra" onClick={e=>e.stopPropagation()}><button type="button" className="urgent-edit" aria-label={`Edit urgent reminder ${r.text}`} onClick={e=>open(r,e.currentTarget)}>Edit</button><button type="button" className="urgent-delete" aria-label={`Delete urgent reminder ${r.text}`} onClick={()=>del(r)}>Delete</button></span>{r.text}</span><span className="tm">{ufcScopeLabel(r)}</span><span className="st">{st}</span>
+          <button type="button" className="more" aria-label={`More actions for ${r.text}`} onClick={e=>{e.stopPropagation();setMore({r,trigger:e.currentTarget});}}>⋯</button>
+        </div>;})}</section>}
+      {more&&<UfcActions title={more.r.text} returnTo={more.trigger} onClose={()=>setMore(null)} actions={[{label:"Edit reminder",run:()=>open(more.r,more.trigger)},{label:"Delete reminder",run:()=>del(more.r)}]}/>}
+      {formSheet}
+    </>;
+  }
+  return <>
+    <div role="group" aria-label="Reminder view" className="reminder-view" style={{display:"flex",alignItems:"center",gap:4,margin:"12px 20px 0",minHeight:44}}>
+      <span className="sect-label" style={{fontSize:11,color:C.text2,marginRight:4}}>Reminders</span>
+      {["day","week"].map(mode=><button key={mode} className="planner-action planner-secondary" aria-label={`Show reminders for ${mode}`} aria-pressed={view===mode} onClick={()=>setView(mode)} style={{background:view===mode?"rgba(255,255,255,.07)":"transparent",color:view===mode?C.text:C.text2}}>{mode==="day"?"Day":"Week"}</button>)}
+      {!visible.length&&<button aria-label="Add urgent reminder" className="planner-action planner-secondary" onClick={e=>open(null,e.currentTarget)} style={{marginLeft:"auto",color:"#fda4af"}}>⚠ + Reminder</button>}
+    </div>
+    {visible.length>0&&<section aria-label="Urgent Reminders" className="urgent-panel" data-pending={pendingCount} style={{margin:"8px 20px 0",padding:16,borderRadius:18,background:"#290d15",border:"2px solid #fb7185",boxShadow:"0 6px 24px rgba(251,113,133,.12)"}}>
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}><div><h2 className="sect-heading" style={{fontSize:18,fontWeight:900,letterSpacing:1.2,color:"#fda4af"}}><span aria-hidden="true">⚠️</span> URGENT</h2><div style={{fontSize:11,color:"#fecdd3",marginTop:4}}>Urgent Reminders · {visible.filter(({reminder:r,dates})=>!reminderComplete(r,dates)).length} pending</div></div><button className="urgent-add" aria-label="Add urgent reminder" onClick={e=>open(null,e.currentTarget)} style={{minHeight:44,padding:"8px 10px",border:"1px solid #fb7185",borderRadius:10,fontSize:12,fontWeight:700,color:"#fff",background:"#4c1523"}}>+ Add</button></div>
+      {visible.map(({reminder:r,dates})=>{
+        const done=reminderComplete(r,dates),count=dates.filter(date=>r.completedDates?.[date]??r.done??false).length;
+        return <div key={r.id} className="urgent-row" data-done={done} style={{display:"flex",alignItems:"center",gap:8,paddingTop:12,marginTop:12,borderTop:"1px solid rgba(251,113,133,.25)",opacity:done?0.65:1}}>
+          <button className="urgent-check" role="checkbox" aria-checked={done} aria-label={`Complete urgent reminder ${r.text}`} onClick={()=>toggle(r,dates)} style={{width:44,height:44,flexShrink:0,border:`2px solid ${done?"#a7f3d0":"#fb7185"}`,borderRadius:10,color:done?"#a7f3d0":"#fff",background:done?"rgba(167,243,208,.12)":"#4c1523",fontSize:24,transition:"background .2s,border-color .2s",boxShadow:done?"0 0 12px rgba(167,243,208,.12)":"none"}}>{done?"✓":<span aria-hidden="true">□</span>}</button>
+          <div style={{flex:1,minWidth:0}}><span style={{fontSize:14,fontWeight:800,textTransform:"uppercase",overflowWrap:"anywhere",lineHeight:1.5,color:"#fff",textDecoration:done?"line-through":"none"}}>{r.text}</span><div style={{fontSize:10,color:"#fecdd3",marginTop:4,lineHeight:1.5,overflowWrap:"anywhere"}}>{reminderScopeLabel(r)}{view==="week"&&dates.length>1?` · ${count}/${dates.length} days done`:""}</div></div>
+          <button className="urgent-edit" aria-label={`Edit urgent reminder ${r.text}`} onClick={e=>open(r,e.currentTarget)} style={{minWidth:44,minHeight:44,fontSize:11,color:"#fecdd3"}}>Edit</button><button className="urgent-delete" aria-label={`Delete urgent reminder ${r.text}`} onClick={()=>{setReminders(prev=>prev.filter(x=>x.id!==r.id));haptic();}} style={{minWidth:44,minHeight:44,fontSize:22,color:"#fecdd3"}}>×</button>
+        </div>;
+      })}
+    </section>}
+    {formJSX()}
   </>;
 }
 
 function HabitsPage({ habits, setHabits, habitChecked, setHabitChecked, planner, setPlanner, urgent, setUrgent }) {
+  const ufc=useUfc();
   const [selectedDate,setSelectedDate]=useState(tdk);
   const [reminderView,setReminderView]=useState("day");
   const [clipboard,setClipboard]=useState(null);
@@ -3079,15 +3616,23 @@ function HabitsPage({ habits, setHabits, habitChecked, setHabitChecked, planner,
   const done = dailyHabits.filter(h => (habitChecked[today]||{})[h.id]).length;
   const allDone = dailyHabits.length > 0 && done === dailyHabits.length;
   const copyHabit=(habit,slot)=>{setClipboard({from:selectedDate,kind:"habit",habit:{...habit,startTime:slot.start,endTime:slot.end}});haptic();playCue("save");toast("Habit copied — paste here or choose a day","success");};
+  if(ufc)return <div className="ufc-ui habits-layout" data-ufc="habits">
+    <UfcHeader page="habits" title="Habits" meta={ufcDateLine()}/>
+    <div className="wrap">
+      <UrgentReminders reminders={urgent} setReminders={setUrgent} selectedDate={selectedDate} view={reminderView} setView={setReminderView}/>
+      <WeeklyPlanner selectedDate={selectedDate} onSelect={key=>{setSelectedDate(key);setReminderView("day");}} habits={habits} habitChecked={habitChecked} planner={planner} setPlanner={setPlanner} clipboard={clipboard} setClipboard={setClipboard} setReminderView={setReminderView}/>
+      <HabitSection key={selectedDate} habits={habits} setHabits={setHabits} habitChecked={habitChecked} setHabitChecked={setHabitChecked} dateKey={selectedDate} planner={planner} setPlanner={setPlanner} onCopy={copyHabit}/>
+    </div>
+  </div>;
   return (
     <div className="habits-layout" style={{paddingBottom:110}}>
       {/* Header */}
-      <div className="page-header" style={{padding:"calc(env(safe-area-inset-top, 20px) + 40px) 20px 0",background:`linear-gradient(180deg,var(--bg) 0%,${C.bg} 100%)`,position:"relative",overflow:"visible"}}>
+      <div className="page-header habits-header" style={{padding:"calc(env(safe-area-inset-top, 20px) + 40px) 20px 0",background:`linear-gradient(180deg,var(--bg) 0%,${C.bg} 100%)`,position:"relative",overflow:"visible"}}>
         <div className="scan-overlay"/>
-        <div style={{position:"relative",zIndex:1}}>
+        <div className="habits-header-copy" style={{position:"relative",zIndex:1}}>
           <div className="pill-badge" style={{marginBottom:10,background:"color-mix(in srgb, var(--c-2) 10%, transparent)",border:"1px solid color-mix(in srgb, var(--c-2) 22%, transparent)"}}>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={C.violet} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill={C.violet} stroke="none"/></svg>
-            <span style={{fontSize:12,fontWeight:700,color:C.text,letterSpacing:0.2}}>Daily Rituals</span>
+            <span className="sect-label" style={{fontSize:12,fontWeight:700,color:C.text,letterSpacing:0.2}}>Daily Rituals</span>
           </div>
           <div className="page-title" style={{fontFamily:"'Syne',sans-serif",fontSize:40,fontWeight:900,color:C.text,letterSpacing:-1.5,lineHeight:1.25,marginBottom:6}}>
             Your{" "}
@@ -3101,14 +3646,15 @@ function HabitsPage({ habits, setHabits, habitChecked, setHabitChecked, planner,
         </div>
       </div>
       <UrgentReminders reminders={urgent} setReminders={setUrgent} selectedDate={selectedDate} view={reminderView} setView={setReminderView}/>
-      <WeeklyPlanner selectedDate={selectedDate} onSelect={key=>{setSelectedDate(key);setReminderView("day");}} habits={habits} planner={planner} setPlanner={setPlanner} clipboard={clipboard} setClipboard={setClipboard} setReminderView={setReminderView}/>
+      <WeeklyPlanner selectedDate={selectedDate} onSelect={key=>{setSelectedDate(key);setReminderView("day");}} habits={habits} habitChecked={habitChecked} planner={planner} setPlanner={setPlanner} clipboard={clipboard} setClipboard={setClipboard} setReminderView={setReminderView}/>
 
       <HabitSection key={selectedDate} habits={habits} setHabits={setHabits} habitChecked={habitChecked} setHabitChecked={setHabitChecked} dateKey={selectedDate} planner={planner} setPlanner={setPlanner} onCopy={copyHabit}/>
     </div>
   );
 }
 
-function Nav({ page, setPage }) {
+function Nav({ page, setPage, tools }) {
+  const ufc=useUfc();
   const tabs = [
     {id:"home",      label:"Home"},
     {id:"fitness",   label:"Health"},
@@ -3116,6 +3662,11 @@ function Nav({ page, setPage }) {
     {id:"supplements",label:"Stack"},
     {id:"progress",  label:"Progress"},
   ];
+  if(ufc)return <nav aria-label="Main navigation" className="app-nav ufc-nav">
+    <div className="logo d" aria-hidden="true">Daily OS</div>
+    {tabs.map(tab=><button key={tab.id} type="button" className="tab nav-tab" data-tab={tab.id} aria-current={page===tab.id?"page":undefined} style={{"--n":UFC_NAV[tab.id]}} onClick={()=>{if(page!==tab.id){haptic();playCue("select");}setPage(tab.id);}}>{tab.label}</button>)}
+    <UfcTools tools={tools}/>
+  </nav>;
   const TAB_COLORS = {home:"var(--tab-1)",fitness:"var(--tab-2)",habits:"var(--tab-3)",supplements:"var(--tab-4)",progress:"var(--tab-5)"};
   const activeColor = TAB_COLORS[page] || "var(--c-primary)";
 
@@ -3159,7 +3710,7 @@ function Nav({ page, setPage }) {
           const isActive = page===tab.id;
           const col = TAB_COLORS[tab.id];
           return (
-            <button key={tab.id} className="tap" aria-current={isActive?"page":undefined} onClick={()=>{ if(page!==tab.id){haptic();playCue("select");} setPage(tab.id); }} style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:5,padding:"10px 2px 12px",background:"transparent",border:"none",position:"relative",overflow:"hidden"}}>
+            <button key={tab.id} className="tap nav-tab" data-tab={tab.id} aria-current={isActive?"page":undefined} onClick={()=>{ if(page!==tab.id){haptic();playCue("select");} setPage(tab.id); }} style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:5,padding:"10px 2px 12px",background:"transparent",border:"none",position:"relative",overflow:"hidden"}}>
               <div style={{transition:"transform 0.18s cubic-bezier(0.34,1.56,0.64,1),filter 0.18s",transform:isActive?"scale(1.08)":"scale(1)",filter:isActive?`drop-shadow(0 0 6px color-mix(in srgb, ${col} 53%, transparent))`:"none"}}>
                 {icons[tab.id](isActive)}
               </div>
@@ -3204,7 +3755,7 @@ function ToastHost() {
   return (
     <div style={{position:"fixed",top:"calc(env(safe-area-inset-top,12px) + 12px)",left:0,right:0,zIndex:300,display:"flex",flexDirection:"column",alignItems:"center",gap:8,pointerEvents:"none"}}>
       {items.map(t => (
-        <div key={t.id} style={{display:"flex",alignItems:"center",gap:9,maxWidth:"86%",padding:"10px 16px",borderRadius:14,background:"color-mix(in srgb, var(--bg-2) 92%, transparent)",backdropFilter:"blur(14px)",WebkitBackdropFilter:"blur(14px)",border:`1px solid ${tint(t.kind)}`,boxShadow:`0 10px 30px rgba(0,0,0,0.45), 0 0 18px color-mix(in srgb, ${tint(t.kind)} 22%, transparent)`,animation:"toastIn 0.34s cubic-bezier(0.22,1,0.36,1)"}}>
+        <div key={t.id} className="toast" data-kind={t.kind} style={{display:"flex",alignItems:"center",gap:9,maxWidth:"86%",padding:"10px 16px",borderRadius:14,background:"color-mix(in srgb, var(--bg-2) 92%, transparent)",backdropFilter:"blur(14px)",WebkitBackdropFilter:"blur(14px)",border:`1px solid ${tint(t.kind)}`,boxShadow:`0 10px 30px rgba(0,0,0,0.45), 0 0 18px color-mix(in srgb, ${tint(t.kind)} 22%, transparent)`,animation:"toastIn 0.34s cubic-bezier(0.22,1,0.36,1)"}}>
           <span style={{width:7,height:7,borderRadius:"50%",background:tint(t.kind),flexShrink:0,boxShadow:`0 0 8px ${tint(t.kind)}`}}/>
           <span style={{fontSize:13,fontWeight:700,color:C.text,letterSpacing:0.2,fontFamily:"'Space Grotesk',sans-serif"}}>{t.msg}</span>
         </div>
@@ -3213,7 +3764,56 @@ function ToastHost() {
   );
 }
 
+// UFC walkout intro settings. The clip and the setting stay in this device's
+// IndexedDB ("dailyos-ufc-intro"): never synced, backed up or uploaded.
+function UfcIntroSettings() {
+  const [mode,setMode]=useState("daily"),[clip,setClip]=useState(null),[busy,setBusy]=useState(false),[msg,setMsg]=useState("");
+  const input=useRef(null);
+  useEffect(()=>{const api=window.UFC?.intro;if(!api)return;api.getMode().then(setMode);api.prefetch().then(setClip);},[]);
+  const choose=async e=>{const file=e.target.files?.[0];e.target.value="";if(!file)return;setBusy(true);setMsg("Reading the file…");try{const meta=await window.UFC.intro.setClip(file);setClip(meta);setMsg(`Saved on this device only. "TIME!" lands at ${meta.marks.time.toFixed(2)} s.`);playCue("save");}catch(err){setMsg(err.message||"That file could not be saved.");}finally{setBusy(false);}};
+  const remove=async()=>{await window.UFC.intro.removeClip();setClip(null);setMsg("Removed. The silent short version plays instead.");playCue("select");};
+  const pick=m=>{setMode(m);window.UFC.intro.setMode(m);playCue("select");};
+  return <section className="uis ufc-intro-settings" aria-label="Walkout intro">
+    <div className="seg int" role="radiogroup" aria-label="When the intro plays" style={{gridTemplateColumns:"repeat(4,1fr)"}}>
+      {[["daily","Full, once a day"],["every","Full, every time"],["short","Short"],["off","Off"]].map(([k,l])=><button key={k} type="button" role="radio" aria-checked={mode===k} onClick={()=>pick(k)}>{l}</button>)}
+    </div>
+    <p className="s">{clip?`${clip.dev?"Preview sound":clip.kind==="video"?"Your clip":"Your sound"}${clip.duration?`, ${clip.duration.toFixed(2)} s`:""}. Kept on this device only.`:"No sound chosen. The short silent version plays."}</p>
+    <button type="button" className="btn q" disabled={busy} onClick={()=>input.current?.click()}>Choose intro sound or clip</button>
+    <div className="ac"><button type="button" className="btn q" onClick={()=>window.UFC.intro.preview("full")}>Play full</button><button type="button" className="btn q" onClick={()=>window.UFC.intro.preview("short")}>Play short</button>{clip&&!clip.dev&&<button type="button" className="btn q" onClick={remove}>Remove</button>}</div>
+    <input ref={input} type="file" accept="audio/*,video/*" hidden onChange={choose}/>
+    {msg&&<p className="s" role="status">{msg}</p>}
+  </section>;
+}
+
+// UFC Settings: sounds, walkout intro, food AI key, theme and backup in one sheet.
+function UfcSettings({ onClose, soundEnabled, setSoundEnabled, onTheme, onApiKey }) {
+  const fileRef=useRef(null),meta=ld(BACKUP_META_KEY,null);
+  const last=meta&&meta.lastBackup?new Date(meta.lastBackup).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"}):null;
+  return <GoalSheet title="Settings" onClose={onClose}>
+    <h4>Sounds</h4>
+    <UfcSeg label="Sounds" options={[[true,"On"],[false,"Off"]]} value={!!soundEnabled} onChange={v=>{sv("dos_sound_v1",v);setSoundEnabled(v);if(v)playCue("select");}}/>
+    <h4>Walkout intro</h4>
+    <UfcIntroSettings/>
+    <h4>Food AI</h4>
+    <button type="button" className="btn q" onClick={onApiKey}>Connect food AI on this device</button>
+    <h4>Theme</h4>
+    <button type="button" className="btn q" onClick={onTheme}>Change theme</button>
+    <h4>Backup</h4>
+    <p>{last?`Last backup: ${last}`:"Never backed up"}. Everything stays on your device.</p>
+    <div className="ac" style={{marginTop:8}}><button type="button" className="btn q" onClick={()=>{haptic(12);downloadBackup();}}>Back up now</button><button type="button" className="btn q" onClick={()=>{haptic(12);fileRef.current?.click();}}>Restore</button></div>
+    <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={e=>{const f=e.target.files&&e.target.files[0];e.target.value="";if(f)importBackup(f);}}/>
+    <p style={{marginTop:10}}>API keys are not included. Enter them again after restoring on a new device.</p>
+  </GoalSheet>;
+}
+
 function ThemeSheet({ theme, setTheme, soundEnabled, setSoundEnabled, onClose }) {
+  // Have the clip ready so a tap on the UFC theme can start it with sound in that same tap.
+  useEffect(()=>{window.UFC?.intro?.prefetch();},[]);
+  const pickTheme=(k,e)=>{ haptic(12);playCue("select"); if(k==="ufc"&&theme!=="ufc"&&e.isTrusted)window.UFC?.intro?.pick(); setTheme(k); };
+  if(theme==="ufc")return <GoalSheet title="Themes" onClose={onClose}><div className="theme-sheet">
+    <div className="ths theme-picker-grid">{Object.keys(THEMES).map(k=>{const t=THEMES[k],active=theme===k;return <button key={k} type="button" aria-pressed={active} aria-label={`${t.label} theme${active?", selected":""}`} onClick={e=>pickTheme(k,e)}>
+      <span className="sw" data-theme={k} aria-hidden="true">{t.swatch.map((c,i)=><i key={i} style={{background:c}}/>)}</span><b className="d">{t.label}</b></button>;})}</div>
+  </div></GoalSheet>;
   return (
     <div className="theme-backdrop" onClick={onClose} style={{position:"fixed",inset:0,zIndex:200,background:"rgba(0,0,0,0.55)",backdropFilter:"blur(3px)",WebkitBackdropFilter:"blur(3px)",display:"flex",alignItems:"flex-end",justifyContent:"center",animation:"backdropFade 0.25s ease"}}>
       <div className="theme-sheet" role="dialog" aria-modal="true" aria-label="Choose theme" onClick={e=>e.stopPropagation()} style={{width:"100%",maxWidth:430,maxHeight:"88svh",overflowY:"auto",background:"color-mix(in srgb, var(--bg-1) 98%, transparent)",borderTop:"1px solid rgba(255,255,255,0.10)",borderRadius:"22px 22px 0 0",padding:"16px 18px calc(env(safe-area-inset-bottom,12px) + 22px)",animation:"sheetUp 0.38s cubic-bezier(0.22,1,0.36,1)"}}>
@@ -3229,9 +3829,9 @@ function ThemeSheet({ theme, setTheme, soundEnabled, setSoundEnabled, onClose })
           {Object.keys(THEMES).map(k=>{
             const t = THEMES[k], active = theme===k, sw = t.swatch[Math.min(1,t.swatch.length-1)];
             return (
-              <button key={k} className="tap" aria-pressed={active} aria-label={`${t.label} theme${active?", selected":""}`} onClick={()=>{ haptic(12);playCue("select"); setTheme(k); }} style={{display:"flex",flexDirection:"column",alignItems:"stretch",gap:8,padding:9,borderRadius:14,background:active?"rgba(255,255,255,0.08)":"rgba(255,255,255,0.03)",border:`1.5px solid ${active?sw:"rgba(255,255,255,0.10)"}`,boxShadow:active?`0 0 20px color-mix(in srgb, ${sw} 20%, transparent)`:"none",transition:"border 0.2s,box-shadow 0.2s,background 0.2s"}}>
+              <button key={k} className="tap" aria-pressed={active} aria-label={`${t.label} theme${active?", selected":""}`} onClick={e=>pickTheme(k,e)} style={{display:"flex",flexDirection:"column",alignItems:"stretch",gap:8,padding:9,borderRadius:14,background:active?"rgba(255,255,255,0.08)":"rgba(255,255,255,0.03)",border:`1.5px solid ${active?sw:"rgba(255,255,255,0.10)"}`,boxShadow:active?`0 0 20px color-mix(in srgb, ${sw} 20%, transparent)`:"none",transition:"border 0.2s,box-shadow 0.2s,background 0.2s"}}>
                 <span className="theme-preview" data-theme={k} data-preview={t.rich?"rich":"classic"} aria-hidden="true">
-                  {k==="ufc"&&<span className="fn-picker"><img className="fn-picker-logo" src="./assets/themes/ufc/logo.png" alt=""/><span className="fn-lineup">{["gsp","ilia","islam","conor"].map(name=><span key={name}><img src={`./assets/themes/ufc/${name}.png`} alt=""/></span>)}</span></span>}
+                  {k==="ufc"&&<span className="fn-picker"><img className="fn-picker-logo" src="./assets/themes/ufc/logo.webp" alt=""/><span className="fn-lineup">{["gsp","ilia","islam","conor"].map(name=><span key={name}><img src={`./assets/themes/ufc/${name}.webp`} alt=""/></span>)}</span></span>}
                   {k==="akatsuki"?<img className="preview-symbol preview-cloud" src="./assets/themes/akatsuki/cloud-phone.png" srcSet="./assets/themes/akatsuki/cloud-phone.png 1x, ./assets/themes/akatsuki/cloud-desktop.png 2x" alt=""/>:k==="pokemon"?<img className="preview-symbol preview-pokeball" src="./assets/themes/pokeball.svg" alt=""/>:<span className="preview-symbol">{t.symbol||"✦"}</span>}<span className="preview-heading">A little progress</span>
                   {k==="akatsuki"&&<img className="preview-character" src="./assets/themes/akatsuki/home-phone.png" alt=""/>}
                   <span className="preview-card" style={{display:"block"}}>✓ Your daily rhythm<span className="preview-track" style={{display:"block"}}><span/></span></span>
@@ -3254,9 +3854,15 @@ function ThemeSheet({ theme, setTheme, soundEnabled, setSoundEnabled, onClose })
 }
 
 function BackupSheet({ onClose }) {
-  const fileRef = useRef(null);
+  const fileRef = useRef(null),theme=useUfc()?"ufc":"";
   const meta = ld(BACKUP_META_KEY, null);
   const last = meta && meta.lastBackup ? new Date(meta.lastBackup).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"}) : null;
+  if(theme==="ufc")return <GoalSheet title="Backup" onClose={onClose}>
+    <p>{last?`Last backup: ${last}`:"Never backed up"}. Everything stays on your device.</p>
+    <div className="acts" style={{marginTop:14}}><button type="button" className="btn" onClick={()=>{haptic(12);downloadBackup();onClose();}}>Back up now (data and photos)</button><button type="button" className="btn q" onClick={()=>{haptic(12);fileRef.current&&fileRef.current.click();}}>Import backup</button></div>
+    <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={e=>{const f=e.target.files&&e.target.files[0];e.target.value="";if(f)importBackup(f);}}/>
+    <p style={{marginTop:12}}>API keys are not included. Enter them again after restoring on a new device.</p>
+  </GoalSheet>;
   const btnStyle = (accent) => ({display:"flex",alignItems:"center",gap:10,width:"100%",padding:"13px 14px",borderRadius:14,background:"rgba(255,255,255,0.03)",border:`1.5px solid ${accent?C.teal:"rgba(255,255,255,0.10)"}`,color:C.text,fontSize:14,fontWeight:700,marginBottom:10,transition:"background 0.2s"});
   return (
     <div onClick={onClose} style={{position:"fixed",inset:0,zIndex:200,background:"rgba(0,0,0,0.55)",backdropFilter:"blur(3px)",WebkitBackdropFilter:"blur(3px)",display:"flex",alignItems:"flex-end",justifyContent:"center",animation:"backdropFade 0.25s ease"}}>
@@ -3363,6 +3969,10 @@ function ProgressViewer({ photos, startDate, weightByDate, onClose, onDelete }) 
 // Bottom sheet to pick a photo source. Mirrors ThemeSheet's chrome so the
 // camera vs. camera-roll choice feels native to the rest of the app.
 function PhotoSourceSheet({ title, onCamera, onLibrary, onClose }) {
+  if(document.documentElement.dataset.theme==="ufc")return <GoalSheet title={title} onClose={onClose}><div className="acts">
+    <button type="button" className="btn" onClick={()=>{haptic(12);onCamera();}}>Take photo</button>
+    <button type="button" className="btn q" onClick={()=>{haptic(12);onLibrary();}}>Choose from library</button>
+  </div></GoalSheet>;
   const rowBase = { width:"100%",display:"flex",alignItems:"center",gap:13,padding:"15px 16px",borderRadius:14,background:"rgba(255,255,255,0.03)",border:"1px solid rgba(255,255,255,0.10)",color:C.text,fontSize:15,fontWeight:700,textAlign:"left",marginBottom:10 };
   return (
     <div onClick={onClose} style={{position:"fixed",inset:0,zIndex:200,background:"rgba(0,0,0,0.55)",backdropFilter:"blur(3px)",WebkitBackdropFilter:"blur(3px)",display:"flex",alignItems:"flex-end",justifyContent:"center",animation:"backdropFade 0.25s ease"}}>
@@ -3397,6 +4007,7 @@ function ProgressPage({ bwLog, setShowBackupSheet }) {
   const slideRef = useRef(null);
   const draggingRef = useRef(false);
   const reloadVersion = useRef(0);
+  const ufc=useUfc(),slideVel=useRef({v:0,x:0,t:0,raf:0});
 
   const reload = async () => {
     const version=++reloadVersion.current;
@@ -3441,7 +4052,9 @@ function ProgressPage({ bwLog, setShowBackupSheet }) {
   const removePhoto = async (date) => { try { await idbDel(date); } catch { toast("Couldn't delete that photo", "error"); return false; } await reload(); toast("Photo deleted", "info"); return true; };
 
   // before/after divider drag
-  const setPctFromEvent = (clientX) => { const el = slideRef.current; if (!el) return; const r = el.getBoundingClientRect(); setSliderPct(Math.min(100, Math.max(0, ((clientX - r.left) / r.width) * 100))); };
+  const setPctFromEvent = (clientX) => { const el = slideRef.current; if (!el) return; const r = el.getBoundingClientRect(); const pct=Math.min(100, Math.max(0, ((clientX - r.left) / r.width) * 100)); const sv_=slideVel.current,now=performance.now(); if(sv_.t){sv_.v=(pct-sv_.x)/Math.max(8,now-sv_.t)*16;} sv_.x=pct;sv_.t=now; setSliderPct(pct); };
+  // UFC: the belt-plate handle is heavy. Let go mid-swing and it glides, then stops.
+  const glide = () => { const sv_=slideVel.current;cancelAnimationFrame(sv_.raf);sv_.t=0;if(!ufc||_reduceMotion()||Math.abs(sv_.v)<.4)return;let v=sv_.v,x=sv_.x;const step=()=>{v*=.9;x=Math.min(100,Math.max(0,x+v));setSliderPct(x);if(Math.abs(v)>.08&&x>0&&x<100)sv_.raf=requestAnimationFrame(step);else ufcFx("plate",.5);};sv_.raf=requestAnimationFrame(step); };
 
   const monthStart = new Date(cal.y, cal.m, 1);
   const startDow = monthStart.getDay();
@@ -3454,6 +4067,50 @@ function ProgressPage({ bwLog, setShowBackupSheet }) {
   const gallery = [...photos].reverse();
 
   const card = { background:"rgba(255,255,255,0.05)",backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)",border:"1px solid rgba(255,255,255,0.10)",borderRadius:18,boxShadow:"0 6px 24px rgba(0,0,0,0.3)" };
+
+  if(ufc){
+    const fmt=d=>new Date(d+"T00:00").toLocaleDateString("en-US",{month:"short",day:"numeric"});
+    const days=photos.length>1?Math.round((new Date(latest.date)-new Date(first.date))/86400000):0;
+    const wd=photos.length>1&&weightByDate[first.date]!=null&&weightByDate[latest.date]!=null?weightByDate[latest.date]-weightByDate[first.date]:null;
+    const sheet=sheetDate&&<PhotoSourceSheet title={byDate[sheetDate]?"Replace photo":"Add progress photo"} onCamera={()=>{cameraRef.current&&cameraRef.current.click();setSheetDate(null);}} onLibrary={()=>{libraryRef.current&&libraryRef.current.click();setSheetDate(null);}} onClose={()=>setSheetDate(null)}/>;
+    return <div className="ufc-ui" data-ufc="progress">
+      <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={onPick}/>
+      <input ref={libraryRef} type="file" accept="image/*" hidden onChange={onPick}/>
+      {sheet}
+      <UfcHeader page="progress" title="Progress" meta={photos.length===0?"Your transformation starts today":`${photos.length} photo${photos.length>1?"s":""} since ${new Date(first.date+"T00:00").toLocaleDateString("en-US",{month:"long",day:"numeric"})}`}/>
+      <div className="wrap">
+        <div className="row2 pg">
+          <div>
+            <div className="h"><h2 className="d">{photos.length>1?`${days} ${days===1?"day":"days"}`:photos.length===1?"Day one":"Start"}</h2><button type="button" className="btn ce-photo-action" onClick={()=>openCapture(todayKey)}>{byDate[todayKey]?"Replace today’s photo":"Add today’s photo"}</button></div>
+            {photos.length>=2?<div ref={slideRef} className="cmp progress-preview" role="slider" tabIndex={0} aria-label="Before and after photo comparison" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(sliderPct)} aria-valuetext={`${Math.round(sliderPct)}% before photo`} style={{"--x":Math.max(2,Math.min(98,sliderPct))+"%"}}
+              onPointerMove={e=>{if(e.pointerType==="mouse"||e.buttons)setPctFromEvent(e.clientX);}} onPointerDown={e=>setPctFromEvent(e.clientX)}
+              onKeyDown={e=>{if(["ArrowLeft","ArrowDown","ArrowRight","ArrowUp","Home","End"].includes(e.key)){e.preventDefault();setSliderPct(p=>e.key==="Home"?0:e.key==="End"?100:Math.min(100,Math.max(0,p+(["ArrowLeft","ArrowDown"].includes(e.key)?-5:5))));}}}>
+              <div className="im"><ProgressOriginal photo={latest} alt={`After, ${latest.date}`} style={{}}/></div>
+              <div className="im bf"><ProgressOriginal photo={first} alt={`Before, ${first.date}`} style={{}}/></div>
+              <div className="lb d" style={{left:20}}>{fmt(first.date)}</div><div className="lb d" style={{right:20}}>{latest.date===todayKey?"Today":fmt(latest.date)}</div>
+              <div className="ln"/>
+            </div>:photos.length===1?<button type="button" className="cmp one progress-preview" aria-label={`View progress photo for ${latest.date}`} onClick={()=>setViewerDate(latest.date)} style={{display:"block",width:"100%",padding:0}}><div className="im"><ProgressOriginal photo={latest} alt="Latest" style={{}}/></div><div className="lb d" style={{left:20}}>{fmt(latest.date)}</div></button>
+            :<div className="cmp none progress-empty"><div><b className="d">Start your transformation</b><p className="s">Take one today, then check in weekly. The before and after slider appears with your second photo.</p></div></div>}
+            {photos.length>=2&&<p className="s" style={{marginTop:8}}>{fmt(first.date)}{weightByDate[first.date]!=null?`, ${weightByDate[first.date]} lbs`:""} to {fmt(latest.date)}{weightByDate[latest.date]!=null?`, ${weightByDate[latest.date]} lbs`:""}{wd!=null?` (${wd>0?"+":""}${wd.toFixed(1)} lbs)`:""}. Drag to compare.</p>}
+          </div>
+          <div>
+            <div className="h"><h2 className="d">{MONTHS_L[cal.m]}{cal.y!==now.getFullYear()?` ${cal.y}`:""}</h2><div className="wn"><button type="button" className="btn q" aria-label="Previous month" onClick={()=>shiftMonth(-1)}>←</button><button type="button" className="btn q" aria-label="Next month" onClick={()=>shiftMonth(1)}>→</button></div></div>
+            <div className="cal progress-calendar">{cells.slice(0,cells.reduce((n,c,i)=>c?i+1:n,0)).map((date,i)=>{
+              if(!date)return <div key={i} aria-hidden="true"/>;
+              const key=dk(date),ph=byDate[key],isToday=key===todayKey,isFuture=date>now&&!isToday;
+              return <button key={i} type="button" className={(ph?"ph":"")+(isToday?" td":"")} disabled={isFuture} aria-label={`${ph?"View":"Add"} progress photo for ${date.toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"})}`} onClick={()=>ph?setViewerDate(key):openCapture(key)}>
+                {ph&&<img loading="lazy" decoding="async" src={ph.url} alt=""/>}<span>{date.getDate()}</span></button>;
+            })}</div>
+            <p className="s" style={{marginTop:8}}>Tap a past day to add a photo. Tap a photo to view, replace or delete it.</p>
+          </div>
+        </div>
+        {gallery.length>0&&<><div className="h"><h2 className="d">Library</h2><span className="s">{gallery.length} photo{gallery.length>1?"s":""}</span></div>
+          <div className="lib progress-library">{gallery.map(p=><button key={p.date} type="button" aria-label={`View progress photo for ${p.date}`} onClick={()=>setViewerDate(p.date)}><img loading="lazy" decoding="async" src={p.url} alt=""/><span className="d">{fmt(p.date)}</span></button>)}</div></>}
+        <div className="foot"><p className="s">Private photos sync through your signed-in account; offline copies stay on this device.</p>{setShowBackupSheet&&<button type="button" className="btn q" onClick={()=>{haptic();setShowBackupSheet(true);}}>Back up everything</button>}</div>
+      </div>
+      {viewerDate&&<ProgressViewer photos={photos} startDate={viewerDate} weightByDate={weightByDate} onClose={()=>setViewerDate(null)} onDelete={removePhoto}/>}
+    </div>;
+  }
 
   return (
     <div style={{minHeight:"100vh",background:C.bg}}>
@@ -3486,7 +4143,7 @@ function ProgressPage({ bwLog, setShowBackupSheet }) {
 
         {/* Empty state */}
         {!loading && photos.length === 0 && (
-          <div style={{...card,padding:"34px 22px",textAlign:"center",marginBottom:16}}>
+          <div className="progress-empty" style={{...card,padding:"34px 22px",textAlign:"center",marginBottom:16}}>
             <div style={{fontSize:38,marginBottom:10}}>📸</div>
             <div style={{fontFamily:"'Syne',sans-serif",fontSize:19,fontWeight:800,color:C.text,marginBottom:6}}>Start your transformation</div>
             <div style={{fontSize:13,color:C.text2,lineHeight:1.6}}>Snap one today, then check in weekly. Watch the change stack up in the before/after slider.</div>
@@ -3501,16 +4158,16 @@ function ProgressPage({ bwLog, setShowBackupSheet }) {
               <div style={{fontSize:11,color:C.text2,fontWeight:600}}>{Math.round((new Date(latest.date)-new Date(first.date))/86400000)} days</div>
             </div>
             <div ref={slideRef} role="slider" tabIndex={0} aria-label="Before and after photo comparison" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(sliderPct)} aria-valuetext={`${Math.round(sliderPct)}% before photo`} onKeyDown={e=>{if(["ArrowLeft","ArrowDown","ArrowRight","ArrowUp","Home","End"].includes(e.key)){e.preventDefault();setSliderPct(p=>e.key==="Home"?0:e.key==="End"?100:Math.min(100,Math.max(0,p+(["ArrowLeft","ArrowDown"].includes(e.key)?-5:5))));}}} style={{position:"relative",width:"100%",aspectRatio:"4/5",borderRadius:14,overflow:"hidden",touchAction:"none",cursor:"ew-resize",userSelect:"none"}}
-              onPointerDown={e=>{draggingRef.current=true; e.currentTarget.setPointerCapture(e.pointerId); setPctFromEvent(e.clientX);}}
+              onPointerDown={e=>{draggingRef.current=true; cancelAnimationFrame(slideVel.current.raf); slideVel.current.t=0; e.currentTarget.setPointerCapture(e.pointerId); setPctFromEvent(e.clientX);}}
               onPointerMove={e=>{ if(draggingRef.current) setPctFromEvent(e.clientX); }}
-              onPointerUp={()=>{draggingRef.current=false;}}
-              onPointerCancel={()=>{draggingRef.current=false;}}>
+              onPointerUp={()=>{draggingRef.current=false;glide();}}
+              onPointerCancel={()=>{draggingRef.current=false;slideVel.current.t=0;}}>
               <ProgressOriginal photo={first} alt="Before" style={{position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"contain",pointerEvents:"none"}}/>
               <ProgressOriginal photo={latest} alt="After" style={{position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"contain",pointerEvents:"none",clipPath:`inset(0 0 0 ${sliderPct}%)`}}/>
               <div style={{position:"absolute",top:0,bottom:0,left:`${sliderPct}%`,width:2,background:"rgba(255,255,255,0.9)",boxShadow:"0 0 12px rgba(0,0,0,0.6)",pointerEvents:"none"}}/>
-              <div style={{position:"absolute",top:"50%",left:`${sliderPct}%`,transform:"translate(-50%,-50%)",width:34,height:34,borderRadius:"50%",background:"rgba(255,255,255,0.95)",display:"flex",alignItems:"center",justifyContent:"center",boxShadow:"0 2px 10px rgba(0,0,0,0.5)",pointerEvents:"none",color:"#111",fontSize:14,fontWeight:900}}>⇆</div>
+              <div style={{position:"absolute",top:"50%",left:`${sliderPct}%`,transform:"translate(-50%,-50%)",width:34,height:34,borderRadius:"50%",background:"rgba(255,255,255,0.95)",display:"flex",alignItems:"center",justifyContent:"center",boxShadow:"0 2px 10px rgba(0,0,0,0.5)",pointerEvents:"none",color:"#111",fontSize:14,fontWeight:900,...(false?{display:"none"}:{})}}>⇆</div>
               <span style={{position:"absolute",top:8,left:8,fontSize:9,fontWeight:800,letterSpacing:1,color:"#fff",background:"rgba(0,0,0,0.5)",padding:"3px 7px",borderRadius:6,pointerEvents:"none"}}>BEFORE</span>
-              <span style={{position:"absolute",top:8,right:8,fontSize:9,fontWeight:800,letterSpacing:1,color:"#fff",background:"color-mix(in srgb, var(--tab-5) 80%, black)",padding:"3px 7px",borderRadius:6,pointerEvents:"none"}}>AFTER</span>
+              <span style={{position:"absolute",top:8,right:8,fontSize:9,fontWeight:800,letterSpacing:1,color:"#fff",background:"color-mix(in srgb, var(--tab-5) 80%, black)",padding:"3px 7px",borderRadius:6,pointerEvents:"none",...(false?{display:"none"}:{})}}>AFTER</span>
             </div>
             <div style={{display:"flex",justifyContent:"space-between",marginTop:10}}>
               <div><div style={{fontSize:10,color:C.text3,fontWeight:700}}>FIRST</div><div style={{fontSize:12,color:C.text2}}>{new Date(first.date+"T00:00").toLocaleDateString("en-US",{month:"short",day:"numeric"})}{weightByDate[first.date]?` · ${weightByDate[first.date]} lbs`:""}</div></div>
@@ -3542,12 +4199,12 @@ function ProgressPage({ bwLog, setShowBackupSheet }) {
           <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:5,marginBottom:6}}>
             {DAYS_S.map((d,i)=>(<div key={i} style={{textAlign:"center",fontSize:9,fontWeight:700,color:C.text3,letterSpacing:0.5}}>{d}</div>))}
           </div>
-          <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:5}}>
+          <div className="cal-grid" style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:5,position:"relative"}}>
             {cells.map((date,i)=>{
               if(!date) return <div key={i} style={{aspectRatio:"1"}}/>;
               const key=dk(date); const ph=byDate[key]; const isToday=key===todayKey; const isFuture=date>now && !isToday;
               return (
-                <button key={i} aria-label={`${ph?"View":"Add"} progress photo for ${date.toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"})}`} disabled={isFuture} onClick={()=>{ ph?setViewerDate(key):openCapture(key); }}
+                <button key={i} data-photo={ph?ph.url:undefined} data-date={ph?key:undefined} aria-label={`${ph?"View":"Add"} progress photo for ${date.toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"})}`} disabled={isFuture} onClick={()=>{ ph?setViewerDate(key):openCapture(key); }}
                   style={{padding:0,aspectRatio:"1",borderRadius:9,position:"relative",overflow:"hidden",cursor:isFuture?"default":"pointer",
                     background:ph?"transparent":"rgba(255,255,255,0.035)",
                     border:isToday?"1.5px solid var(--tab-5)":"1px solid rgba(255,255,255,0.06)",
@@ -3565,12 +4222,12 @@ function ProgressPage({ bwLog, setShowBackupSheet }) {
 
         {/* Library grid */}
         {gallery.length > 0 && (
-          <div style={{...card,padding:14}}>
-            <div style={{fontSize:11,color:C.text3,fontWeight:700,textTransform:"uppercase",letterSpacing:0.6,marginBottom:11}}>Library · {gallery.length}</div>
+          <div className="progress-library" style={{...card,padding:14}}>
+            <div className="lib-head" style={{fontSize:11,color:C.text3,fontWeight:700,textTransform:"uppercase",letterSpacing:0.6,marginBottom:11}}>Library · {gallery.length}</div>
             <div className="progress-grid">
               {gallery.map(p=>(
                 <button key={p.date} aria-label={`View progress photo for ${p.date}`} className="tap" onClick={()=>setViewerDate(p.date)} style={{padding:0,position:"relative",aspectRatio:"4/5",background:"var(--bg-2)",borderRadius:12,overflow:"hidden",cursor:"pointer",border:"1px solid rgba(255,255,255,0.08)"}}>
-                  <img loading="lazy" decoding="async" src={p.url} alt={p.date} style={{width:"100%",height:"100%",objectFit:"contain"}}/>
+                  <img className="jk-front" loading="lazy" decoding="async" src={p.url} alt={p.date} style={{width:"100%",height:"100%",objectFit:"contain"}}/>
                   <span style={{position:"absolute",bottom:0,left:0,right:0,padding:"10px 6px 4px",fontSize:12,fontWeight:700,color:"#fff",background:"linear-gradient(transparent,rgba(0,0,0,0.85))"}}>{new Date(p.date+"T00:00").toLocaleDateString("en-US",{month:"short",day:"numeric"})}</span>
                 </button>
               ))}
@@ -3578,7 +4235,7 @@ function ProgressPage({ bwLog, setShowBackupSheet }) {
           </div>
         )}
 
-        <div style={{fontSize:11,color:C.text3,textAlign:"center",marginTop:16,lineHeight:1.5}}>🔒 Private photos sync through your signed-in account; offline copies stay on this device.<br/>{setShowBackupSheet ? <button className="tap" onClick={()=>{ haptic(); setShowBackupSheet(true); }} style={{background:"none",border:"none",padding:0,fontSize:11,fontWeight:700,color:C.teal}}>Back up everything →</button> : "Add to Home Screen and download key photos to keep a backup."}</div>
+        <div style={{fontSize:11,color:C.text3,textAlign:"center",marginTop:16,lineHeight:1.5}}>{"🔒 "}Private photos sync through your signed-in account; offline copies stay on this device.<br/>{setShowBackupSheet ? <button className="tap" onClick={()=>{ haptic(); setShowBackupSheet(true); }} style={{background:"none",border:"none",padding:0,fontSize:11,fontWeight:700,color:C.teal}}>Back up everything →</button> : "Add to Home Screen and download key photos to keep a backup."}</div>
       </div>
 
       {viewerDate && <ProgressViewer photos={photos} startDate={viewerDate} weightByDate={weightByDate} onClose={()=>setViewerDate(null)} onDelete={removePhoto}/>}
@@ -3590,7 +4247,8 @@ function ThemeCharacters({ theme, page }) {
   const [target,setTarget]=useState(null);
   useEffect(()=>{setTarget(document.querySelector(page==="home"?".hero-row":".page-header"));},[theme,page]);
   if(!target||!["pokemon","akatsuki","ufc"].includes(theme))return null;
-  if(theme==="ufc")return ReactDOM.createPortal(<figure className={`fn-figure fn-${page}`} aria-hidden="true"><img src={`./assets/themes/ufc/${({home:"logo",fitness:"gsp",habits:"ilia",supplements:"islam",progress:"conor"})[page]}.png`} alt="" decoding="async"/></figure>,target);
+  // UFC: each page draws its own fighter in its poster header (UfcHeader).
+  if(theme==="ufc")return null;
   const names=theme==="pokemon"?{home:"Ash & Pikachu · Together, stronger",health:"Umbreon · Dark / Synchronize",habits:"Gengar · Ghost & Poison / Cursed Body",supplements:"Mewtwo · Psychic / Pressure",progress:"Rayquaza · Dragon & Flying / Air Lock"}:{home:"Itachi · Loss & resolve",health:"Orochimaru · Transformation",habits:"Pain · Pain & purpose",supplements:"Hidan · Undying resolve",progress:"Tobi · Hidden ambition"};
   const section=page==="supplements"?"stack":page==="fitness"?"health":page;
   const label=names[page==="fitness"?"health":page];
@@ -3649,7 +4307,8 @@ function AccountSheet({ onClose, syncStatus, onApiKey, soundEnabled, setSoundEna
   const [email,setEmail]=useState(""),[password,setPassword]=useState(""),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
   const [setup,setSetup]=useState(!config.url);
   const run=async action=>{setBusy(true);setMessage("");try{setMessage(await action()||"");}catch(e){setMessage(e.message);}finally{setBusy(false);}};
-  return <GoalSheet title="Account & sync" onClose={busy?()=>{}:onClose}>
+  const ufc=useUfc();
+  return <GoalSheet title={ufc?UFC_SYNC[ufcSyncState(syncStatus)]:"Account & sync"} onClose={busy?()=>{}:onClose}>
     <p role="status" style={{fontSize:13,color:C.text2,marginBottom:10}}>{syncStatus.email||"Use the same account on your phone and laptop."}<br/>This device: {syncStatus.message}{syncStatus.pending?` · ${syncStatus.pending} changes waiting`:""}</p>
     <p style={{fontSize:12,color:C.text2,marginBottom:12}}>Changes waiting on another device appear here after that device uploads them.</p>
     <p style={{fontSize:12,color:C.text2,marginBottom:12}}>{syncStatus.online===false?"Offline":"Online"} · {syncStatus.pending||0} pending changes<br/>Last synced: {syncStatus.lastSynced?new Date(syncStatus.lastSynced).toLocaleString():"Not yet"}</p>
@@ -3769,29 +4428,39 @@ function App() {
     return () => window.removeEventListener("scroll", handler);
   }, [page]);
   useEffect(()=>{ if(page!=="home") setScrollY(0); }, [page]);
+  // Every tab opens at its top (all themes). Layout effect: before paint, no jump.
+  const firstPage=useRef(true);
+  React.useLayoutEffect(()=>{if(firstPage.current){firstPage.current=false;return;}window.scrollTo(0,0);},[page]);
+
+  // ── UFC: Synced · Themes · Settings live in the sidebar (desktop) and Home's top-right (phone) ──
+  const ufc=useUfc();
+  const [showSettings,setShowSettings]=useState(false);
+  const syncState=ufcSyncState(syncStatus);
+  const tools=ufc?{state:syncState,title:`This device: ${syncStatus.message}`,onAccount:()=>setShowAccount(true),onTheme:()=>{setShowSettings(false);setShowThemeSheet(true);},onSettings:()=>setShowSettings(true)}:null;
 
   if (syncStatus.checkingSession) return <div aria-label="Checking saved session" style={{minHeight:"100dvh",background:C.bg,display:"grid",placeItems:"center"}}>{syncStatus.error&&<div style={{padding:24,color:C.text2,textAlign:"center"}}><p>Unable to check your saved session.</p><button className="planner-action" onClick={()=>window.DailySync.retry().catch(e=>toast(e.message,"error"))}>Retry connection</button></div>}<ToastHost/></div>;
   if (!syncStatus.connected) return <div><div style={{padding:"60px 24px",textAlign:"center",color:C.text}}><h1>Daily OS</h1><p>Sign in to open your private habits and photos.</p></div><AccountSheet onClose={()=>{}} syncStatus={syncStatus} onApiKey={()=>{}} soundEnabled={soundEnabled} setSoundEnabled={setSoundEnabled}/><ToastHost/></div>;
-  if (showApiKey) return <div><button className="planner-action" style={{margin:20}} onClick={()=>setShowApiKey(false)}>← Back to Daily OS</button><ApiKeyScreen onSave={key=>{setApiKey(key);setShowApiKey(false);}}/></div>;
+  if (showApiKey) return <div><button className={ufc?"btn q":"planner-action"} style={{margin:ufc?"24px 28px 0":20}} onClick={()=>setShowApiKey(false)}>← Back to Daily OS</button><ApiKeyScreen onSave={key=>{setApiKey(key);setShowApiKey(false);}}/></div>;
 
   return (
     <div>
       <StableThemeMotion theme={theme}/>
       <StableThemeCharacters theme={theme} page={page}/>
-      <div className="account-bar" data-page={page}><button className="sync-chip" data-state={syncStatus.error?"error":syncStatus.online===false?"offline":syncStatus.message==="Synced"&&!syncStatus.pending?"synced":"syncing"} aria-label="Account and sync settings" title={`This device: ${syncStatus.message}`} onClick={()=>setShowAccount(true)}><span className="sync-dot"/>{syncStatus.error?"Sync issue":syncStatus.online===false?"Offline":syncStatus.message==="Synced"&&!syncStatus.pending?"Synced here":"Syncing"}</button></div>
+      {!ufc&&<div className="account-bar" data-page={page}><button className="sync-chip" data-state={syncStatus.error?"error":syncStatus.online===false?"offline":syncStatus.message==="Synced"&&!syncStatus.pending?"synced":"syncing"} aria-label="Account and sync settings" title={`This device: ${syncStatus.message}`} onClick={()=>setShowAccount(true)}><span className="sync-dot"/>{syncStatus.error?"Sync issue":syncStatus.online===false?"Offline":syncStatus.message==="Synced"&&!syncStatus.pending?"Synced here":"Syncing"}</button></div>}
+      {ufc&&showSettings&&<UfcSettings onClose={()=>setShowSettings(false)} soundEnabled={soundEnabled} setSoundEnabled={setSoundEnabled} onTheme={tools.onTheme} onApiKey={()=>{setShowSettings(false);setShowApiKey(true);}}/>}
       {showAccount&&<AccountSheet onClose={()=>setShowAccount(false)} syncStatus={syncStatus} onApiKey={()=>{setShowAccount(false);setShowApiKey(true);}} soundEnabled={soundEnabled} setSoundEnabled={setSoundEnabled}/>}
       {showBwModal&&<WeightLogModal bwLog={bwLog} setBwLog={setBwLog} onClose={()=>setShowBwModal(false)}/>}
       {showThemeSheet&&<ThemeSheet theme={theme} setTheme={setTheme} soundEnabled={soundEnabled} setSoundEnabled={setSoundEnabled} onClose={()=>setShowThemeSheet(false)}/>}
       {showBackupSheet&&<BackupSheet onClose={()=>setShowBackupSheet(false)}/>}
       {/* key=page triggers page-enter animation on every tab switch */}
       <div key={page} className="page-enter">
-        {page==="home"        && <HomePage      meals={meals} usage={usage} supps={supps} suppChecked={suppChecked} setPage={setPage} scrollY={scrollY} bwLog={bwLog} setShowBwModal={setShowBwModal} setShowThemeSheet={setShowThemeSheet} setShowBackupSheet={setShowBackupSheet} water={water} setWater={setWater} energy={energy} setEnergy={setEnergy} prayerChecked={prayerChecked} setPrayerChecked={setPrayerChecked} dayOverrides={dayOverrides} xp={xp} xpCelebration={xpCelebration}/>}
+        {page==="home"        && <HomePage      meals={meals} usage={usage} supps={supps} suppChecked={suppChecked} setPage={setPage} scrollY={scrollY} bwLog={bwLog} setShowBwModal={setShowBwModal} setShowThemeSheet={setShowThemeSheet} setShowBackupSheet={setShowBackupSheet} water={water} setWater={setWater} energy={energy} setEnergy={setEnergy} prayerChecked={prayerChecked} setPrayerChecked={setPrayerChecked} dayOverrides={dayOverrides} xp={xp} xpCelebration={xpCelebration} tools={tools}/>}
         {page==="fitness"     && <FitnessPage   meals={meals} setMeals={setMeals} attend={attend} setAttend={setAttend} apiKey={apiKey} favorites={favorites} setFavorites={setFavorites} bwLog={bwLog} setBwLog={setBwLog} dayOverrides={dayOverrides} setDayOverrides={setDayOverrides} onRequestApiKey={()=>setShowApiKey(true)}/>}
         {page==="habits"      && <HabitsPage    habits={habits} setHabits={setHabits} habitChecked={habitChecked} setHabitChecked={setHabitChecked} planner={planner} setPlanner={setPlanner} urgent={urgent} setUrgent={setUrgent}/>}
         {page==="supplements" && <SupplementsPage supps={supps} setSupps={setSupps} checked={suppChecked} setChecked={setSuppChecked}/>}
         {page==="progress"    && <ProgressPage bwLog={bwLog} setShowBackupSheet={setShowBackupSheet}/>}
       </div>
-      <Nav page={page} setPage={setPage}/>
+      <Nav page={page} setPage={setPage} tools={tools}/>
       <ToastHost/>
     </div>
   );

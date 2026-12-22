@@ -4,16 +4,19 @@
 // Cache name is versioned — bumping the version here forces all clients to
 // drop the old cache on next activate, which is how you push a forced update.
 
-const CACHE = 'dailyos-1797868515';
+const CACHE = 'dailyos-1797961008';
 const PUBLIC_FILES = ['./','./index.html','./sw.js','./dailyos-sync.js','./dailyos-photos.js','./dailyos-xp.js','./dailyos-audio.js','./sync-config.js','./supabase.min.js','./dailyos-weather.js','./dailyos-theme.js','./theme-akatsuki.css','./theme-sections.css','./theme-fonts.css','./theme-modern.css','./theme-characters.css','./assets/fonts/cormorant-garamond-700.woff2','./assets/fonts/manrope-800.woff2','./assets/fonts/nunito-400.woff2','./assets/fonts/permanent-marker-400.woff2','./assets/themes/akatsuki/crow.svg','./assets/themes/akatsuki/crimson/itachi-mangekyo.svg','./assets/themes/akatsuki/crimson/crow-spread.svg','./assets/themes/akatsuki/crimson/crow-bank.svg','./assets/themes/akatsuki/crimson/rinnegan.svg','./assets/themes/akatsuki/crimson/jashin.svg','./assets/themes/akatsuki/crimson/settings.svg','./assets/themes/akatsuki/crimson/appearance.svg','./assets/themes/akatsuki/habits-desktop.png','./assets/themes/akatsuki/habits-phone.png','./assets/themes/akatsuki/health-desktop.png','./assets/themes/akatsuki/health-phone.png','./assets/themes/akatsuki/home-desktop.png','./assets/themes/akatsuki/home-phone.png','./assets/themes/akatsuki/progress-phone.png','./assets/themes/akatsuki/progress-desktop.png','./assets/themes/akatsuki/stack-phone.png','./assets/themes/akatsuki/stack-desktop.png','./assets/themes/pokeball.svg','./assets/themes/pokemon/ash-desktop.png','./assets/themes/pokemon/ash-phone.png','./assets/themes/pokemon/habits-desktop.png','./assets/themes/pokemon/habits-phone.png','./assets/themes/pokemon/health-desktop.png','./assets/themes/pokemon/health-phone.png','./assets/themes/pokemon/pikachu-desktop.png','./assets/themes/pokemon/pikachu-phone.png','./assets/themes/pokemon/progress-desktop.png','./assets/themes/pokemon/progress-phone.png','./assets/themes/pokemon/stack-desktop.png','./assets/themes/pokemon/stack-phone.png','./assets/themes/akatsuki/cloud-phone.png','./assets/themes/akatsuki/cloud-desktop.png','./assets/themes/sky.svg','./assets/themes/motifs/gengar.svg','./assets/themes/akatsuki/motifs/hidan.svg','./assets/themes/akatsuki/motifs/itachi.svg','./assets/themes/motifs/mewtwo.svg','./assets/themes/akatsuki/motifs/orochimaru.svg','./assets/themes/akatsuki/motifs/pain.svg','./assets/themes/motifs/rayquaza.svg','./assets/themes/akatsuki/motifs/tobi.svg','./assets/themes/motifs/umbreon.svg'];
-PUBLIC_FILES.push(...['theme.css','decorate.js','logo.png','gsp.png','ilia.png','islam.png','conor.png','carbon.png','washi.png','cape.png','stone.png','leather.png','octagon.png','enso.svg','horns.svg','mountains.svg','triquetra-gold.svg','caucasus-rug.jpg','fonts/BarlowCondensed-Regular.ttf','fonts/BarlowCondensed-SemiBold.ttf','fonts/BarlowCondensed-Bold.ttf'].map(file=>'./assets/themes/ufc/'+file));
+PUBLIC_FILES.push(...['theme.css','ufc.js','logo.webp','gsp.webp','ilia.webp','islam.webp','conor.webp','fonts/anton.woff2','fonts/saira.woff2'].map(file=>'./assets/themes/ufc/'+file));
+// UFC photos: cached the first time a page shows them (not at install).
+// The intro sound or clip lives only in IndexedDB and is never listed here.
+const RUNTIME_FILES = ["art/home/bottle.webp","art/home/bottle-mask.webp","art/stack/ridges.webp"].map(file=>'./assets/themes/ufc/'+file);
 const PUBLIC_SCRIPTS = [
   'https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.29.6/babel.min.js',
   'https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js'
 ];
-const PUBLIC_URLS = new Set(PUBLIC_FILES.concat(PUBLIC_SCRIPTS).map(path => new URL(path, self.location.href).href));
+const PUBLIC_URLS = new Set(PUBLIC_FILES.concat(PUBLIC_SCRIPTS,RUNTIME_FILES).map(path => new URL(path, self.location.href).href));
 
 // On install: pre-cache './' so the app loads instantly from cache next visit.
 // skipWaiting() makes the new SW take control immediately instead of waiting
