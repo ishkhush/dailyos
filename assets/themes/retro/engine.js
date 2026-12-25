@@ -238,6 +238,9 @@ void main(){
   function createRenderer(canvas, model) {
     const gl = canvas.getContext('webgl', { antialias: false, alpha: true, premultipliedAlpha: true, depth: true, powerPreference: 'high-performance' });
     if (!gl) throw new Error('WebGL unavailable');
+    // The canvas's height on screen (CSS px), given by size(). present() needs it every frame; reading
+    // canvas.clientHeight there forced a full-page style + layout per frame (the iPhone lag, Dec 2026).
+    let cssH = 0;
     const sh = (type, src) => {
       const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
@@ -366,7 +369,8 @@ void main(){
       // The filters work in internal lines; the browser then scales those up. Keep the softness they
       // add on screen about the same (≈1.8 device px), so a full-screen 448-line picture (5–6× on a
       // phone) is not smeared while the card (≈1.7×) gets the full TV filter.
-      const up = (canvas.clientHeight || canvas.height) * (window.devicePixelRatio || 1) / canvas.height, k = Math.min(1, 1.8 / Math.max(up, 1e-3));
+      if (!cssH) cssH = canvas.clientHeight; // once, for a caller that never passes it
+      const up = (cssH || canvas.height) * (window.devicePixelRatio || 1) / canvas.height, k = Math.min(1, 1.8 / Math.max(up, 1e-3));
       gl.disable(gl.DEPTH_TEST);
       gl.bindBuffer(gl.ARRAY_BUFFER, pp.quad); gl.enableVertexAttribArray(PL); gl.vertexAttribPointer(PL, 2, gl.FLOAT, false, 0, 0);
       pass(pp.bright, A, S, L => gl.uniform1f(L.uThr, PP.thr));
@@ -387,7 +391,7 @@ void main(){
       setMouth(a = 0, b = a, k = 0, on = 1) { if (!MO) return; gl.useProgram(prog); gl.uniform3f(u.vis, a, b, Math.max(0, Math.min(1, k))); gl.uniform1f(u.visOn, Math.max(0, Math.min(1, on))); },
       mouthShapes() { return MO ? { shapes: MO.shapes, have: MO.have } : null; },
       setEyes(gx = 0, gy = 0, blink = 0) { gl.useProgram(prog); gl.uniform2f(u.gaze, Math.max(-1, Math.min(1, gx)), Math.max(-1, Math.min(1, gy))); gl.uniform1f(u.blink, Math.max(0, Math.min(1, blink))); },
-      size(w, h) { if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } },
+      size(w, h, ch) { if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } if (ch > 0) cssH = ch; },
       // PS2 video out on/off and its settings ({ on, flicker, soft, thr, glow }). With it on, call present() after draw().
       setPost(o) { Object.assign(PP, o); if (PP.on && !pp) pp = buildPP(); },
       clear() {

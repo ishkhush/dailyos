@@ -170,13 +170,16 @@
     }
     function frame(ts) {
       raf = 0; if (dead) return;
+      if (held()) { last = 0; return; } // the intro is playing over the page: hold still, resume on intro-done
       if (last && ts - last < 32) { raf = requestAnimationFrame(frame); return; } // ≤ 30 fps
       const dt = last ? Math.min(.05, (ts - last) / 1000) : 1 / 30; last = ts;
       const n = Math.max(1, Math.round(dt / (1 / 120))); for (let i = 0; i < n; i++) step(dt / n);
       draw();
       if (busy() && visible) raf = requestAnimationFrame(frame); else last = 0;
     }
-    const kick = () => { if (!raf && !dead && visible) raf = requestAnimationFrame(frame); };
+    const held = () => document.documentElement.classList.contains('retro-intro');
+    const kick = () => { if (!raf && !dead && visible && !held()) raf = requestAnimationFrame(frame); };
+    const offIntro = window.Retro && window.Retro.on ? window.Retro.on('intro-done', () => kick()) : null;
     const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => { visible = es[0].isIntersecting; if (visible) kick(); }) : null;
     if (io) io.observe(canvas);
     const ro = 'ResizeObserver' in window ? new ResizeObserver(() => resize()) : null;
@@ -189,7 +192,7 @@
       lock() { S.held = false; S.locked = true; S.goal = 1; if (!RM) S.v = Math.max(S.v, 3.2); kick(); if (RM) { step(1 / 30); draw(); } },
       unlock() { S.held = false; S.locked = false; S.goal = 0; S.v = 0; kick(); if (RM) { step(1 / 30); draw(); } },
       set(o) { if ('rest' in o) { S.coolGoal = o.rest ? 1 : 0; kick(); } if (RM) { step(1 / 30); draw(); } },
-      resize, destroy() { dead = true; if (raf) cancelAnimationFrame(raf); if (io) io.disconnect(); if (ro) ro.disconnect(); const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); },
+      resize, destroy() { dead = true; if (offIntro) offIntro(); if (raf) cancelAnimationFrame(raf); if (io) io.disconnect(); if (ro) ro.disconnect(); const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); },
       _state: () => ({ y: +S.y.toFixed(3), locked: S.locked, glow: +S.glow.toFixed(2), tris: (M.bar.n + M.rack.n) / 3 }),
     };
   }

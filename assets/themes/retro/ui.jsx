@@ -2046,6 +2046,8 @@ function Settings({ s, act, open, go, prefs, say }) {
         <ul className="optlist">
           <li><span>Replay intro</span><button type="button" className="pxbtn slate" data-sel onClick={() => { go('home'); setTimeout(() => RT.intro && RT.intro.replay(), 60); }}><Icon n="replay" s={16} />Play</button></li>
         </ul>
+        <div className="sub-h">Last intro on this device</div>
+        <IntroReport say={say} />
         <div className="sub-h">Voice line</div>
         <VoiceLine say={say} />
       </Section>
@@ -2073,6 +2075,40 @@ function Settings({ s, act, open, go, prefs, say }) {
 
 // Ish: Ali's character pack (card, face, mouths, voice), imported on this device from a file made
 // on his Mac (mockups/retro/dev/ishpack.cjs). Kept on this device only (boot.js); without it, no character.
+// How this device played the last intro: intro.js saves it (numbers only, this device only, never
+// synced). Ali screenshots or copies it so the phone's real frame rate and waits can be fixed.
+const PERF_KEY = 'dailyos-retro:perf';
+const readRuns = () => { try { const a = JSON.parse(localStorage.getItem(PERF_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+const secs = ms => ms == null ? '–' : (ms / 1000).toFixed(2) + ' s';
+function reportLines(r) {
+  const L = [];
+  L.push(`Smoothness: ${r.fps} fps typical · slowest frame ${r.worst} ms · ${r.slow} of ${r.frames} frames slow`);
+  L.push(r.freezeCount ? `Freezes over 0.1 s: ${r.freezeCount} · ` + r.freezes.map(f => `${secs(f.ms)} at ${f.near} (beat ${f.beat})`).join(' · ') : 'Freezes over 0.1 s: none');
+  L.push(`Wait before he moved: ${secs(r.waitMs)}${r.skipped ? ' · skipped before the end' : ''}`);
+  const b = r.boot;
+  if (b && b.ready != null) L.push(`Startup: Retro ready ${secs(b.at + b.ready)} after the app opened · pack ${secs(b.pack - (b.css || 0))} · scripts ${secs(b.scripts - b.pack)} · pages ${secs(b.ui - b.scripts)}${b.uiCached ? ' (cached)' : ' (compiled)'}`);
+  if (r.bake) L.push(`Face: ${secs(r.bake.ms)}${r.bake.cached ? ' (cached)' : ' (baked)'}`);
+  const c = r.clock || {};
+  L.push(`Clock: ${c.mode === 'audio' ? 'music' : c.mode === 'perf' ? 'silent' : c.mode} · audio steps ≤ ${c.stepMs} ms${c.latencyMs != null ? ` · output delay ${c.latencyMs} ms` : ''}${c.stalls ? ` · fell back to silent (${c.why})` : ''}`);
+  L.push(`${r.screen} · ${new Date(r.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`);
+  return L;
+}
+function IntroReport({ say }) {
+  const [runs, setRuns] = useState(readRuns);
+  useEffect(() => RT.on('perf', () => setRuns(readRuns())), []);
+  const r = runs[0];
+  if (!r) return <p className="opt-note">No intro yet. Play it, then come back here to see how this device ran it.</p>;
+  const lines = reportLines(r);
+  const copy = () => {
+    const text = 'DailyOS Retro · intro report\n' + runs.map((x, i) => (i ? '\nEarlier run:\n' : '') + reportLines(x).join('\n')).join('\n');
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => say('Report copied'), () => say('Copy didn’t work: take a screenshot'));
+  };
+  return <div className="opt-block">
+    <ul className="opt-report">{lines.map((t, i) => <li key={i}>{t}</li>)}</ul>
+    <div className="row-btns"><button type="button" className="pxbtn slate" data-sel onClick={copy}><Icon n="save" s={16} />Copy report</button></div>
+  </div>;
+}
+
 function IshPack({ say }) {
   const [info, setInfo] = useState(null), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [armed, setArmed] = useState(false);
   useEffect(() => { BR().pack.packInfo().then(setInfo); }, []);

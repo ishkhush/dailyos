@@ -64,7 +64,7 @@ h1, h2 { margin: 0; font-weight: 700; text-wrap: balance; }
 #bars.on i { transform: none; }
 #flash, #crt { position: fixed; inset: 0; pointer-events: none; z-index: var(--z-flash); opacity: 0; }
 #flash { background: oklch(.97 .03 340); }
-#crt { background: linear-gradient(180deg, transparent 0 46%, oklch(.95 .08 340) 49% 51%, transparent 54%); transform-origin: 50% 50%; mix-blend-mode: screen; }
+#crt { background: linear-gradient(180deg, transparent 0 46%, oklch(.95 .08 340) 49% 51%, transparent 54%); transform-origin: 50% 50%; will-change: transform, opacity; }
 
 /* The app is the slab he drags. */
 .app {
@@ -75,9 +75,21 @@ h1, h2 { margin: 0; font-weight: 700; text-wrap: balance; }
     radial-gradient(120% 80% at 50% 0%, oklch(.24 .07 310), var(--r-ink) 70%);
   background-blend-mode: soft-light, soft-light, normal;
 }
-.app.off { filter: saturate(.25) brightness(.55) contrast(1.1); box-shadow: 0 0 0 4px oklch(.38 .03 300), 0 0 0 6px oklch(.12 .02 300), 0 40px 70px oklch(0 0 0 / .65); }
-.app.off::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 40; background: repeating-linear-gradient(0deg, oklch(0 0 0 / .35) 0 1px, transparent 1px 3px); }
-.app.chroma { filter: drop-shadow(4px 0 0 oklch(.65 .25 350 / .75)) drop-shadow(-4px 0 0 oklch(.8 .13 220 / .7)); }
+/* The slab, cheap to move (iPhone lag, Dec 2026). The page is its own GPU layer during the intro
+   (.retro-intro below), so "off" stays a filter: saturate/brightness/contrast are GPU filters in Safari.
+   What Safari draws in software is kept off the page: its bezel and shadow, and the BOOM's colour fringe
+   (two drop-shadows over the whole page before), live on #slab, a plain layer behind it that moves with
+   it; the scanlines are their own layer. */
+.app.off { filter: saturate(.25) brightness(.55) contrast(1.1); }
+.app.off::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 40; will-change: opacity; background: repeating-linear-gradient(0deg, oklch(0 0 0 / .35) 0 1px, transparent 1px 3px); }
+.slab { position: fixed; inset: 0; z-index: var(--z-app); transform-origin: 0 0; pointer-events: none; visibility: hidden; will-change: transform; }
+.slab.off { visibility: visible; box-shadow: 0 0 0 4px oklch(.3 .01 300), 0 0 0 6px oklch(.1 .006 300), 0 40px 70px oklch(0 0 0 / .65); }
+.slab.chroma { visibility: visible; box-shadow: 4px 0 0 oklch(.65 .25 350 / .75), -4px 0 0 oklch(.8 .13 220 / .7), 6px 0 0 oklch(.65 .25 350 / .35), -6px 0 0 oklch(.8 .13 220 / .3); }
+/* While the intro plays, the page under it holds still and moves as one GPU layer. */
+.retro-intro .app { will-change: transform; }
+/* Only the endless loops (sky, weather, pulses, LEDs, sheens): the panels' entrances still play. */
+.retro-intro .app :is(.sky-c1, .sky-c2, .sk-rain line, .sky-sock, .sky-msock .sock, .pa-bead.next .ring, .cart.now .cart-led i, .tip-disc, .tach.peak .shift, .hint .cur, .mc-icon, .sg-link.on, .pb-btn, :focus-visible),
+.retro-intro .app .rank.r4::after { animation-play-state: paused !important; }
 .app-scroll { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: calc(var(--safe-t) + 12px) 14px calc(var(--safe-b) + 92px); }
 .scroll-in { position: relative; max-width: 1120px; margin: 0 auto; }
 
@@ -88,6 +100,7 @@ h1, h2 { margin: 0; font-weight: 700; text-wrap: balance; }
 .dlg-more { position: absolute; right: 16px; bottom: 8px; color: var(--r-pink); font-size: 11px; animation: blink 1s steps(2, jump-none) infinite; }
 .dlg { position: fixed; left: 50%; bottom: calc(var(--safe-b) + 11vh); z-index: var(--z-dlg); width: min(720px, calc(100vw - 24px)); transform: translate(-50%, 16px); opacity: 0; pointer-events: none; transition: opacity .18s steps(3), transform .25s var(--e-out); }
 .dlg.on { opacity: 1; transform: translate(-50%, 0); }
+.dlg:not(.on) .dlg-more { animation: none; } /* hidden: no blink restyling every frame */
 .dlg .dlg-body { font-size: clamp(18px, 2.6vw, 26px); }
 
 /* ── Gate HUD (the character card, live) ───────────────────────────────── */
@@ -340,6 +353,8 @@ button.mi.mi-row { background: linear-gradient(180deg, var(--r-slate-2), var(--r
 .opt-block { display: grid; gap: 12px; }
 .opt-note { margin: 0; font-weight: 600; font-size: 12.5px; color: var(--r-text-2); line-height: 1.45; }
 .opt-note.warn { color: var(--r-danger); }
+.opt-report { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-weight: 600; font-size: 12.5px; line-height: 1.45; color: var(--r-text-2); font-variant-numeric: tabular-nums; }
+.opt-report li:first-child { color: var(--r-text); }
 .meter { height: 10px; background: repeating-linear-gradient(90deg, var(--r-lav-off) 0 4px, transparent 4px 6px); position: relative; }
 .meter i { position: absolute; inset: 0 auto 0 0; width: calc(var(--v) * 100%); background: repeating-linear-gradient(90deg, var(--r-pink) 0 4px, transparent 4px 6px); }
 .sync-line { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 700; font-size: 14px; color: var(--r-lav); text-transform: uppercase; letter-spacing: .06em; flex-wrap: wrap; }

@@ -22,9 +22,26 @@
     Cm7: { root: 36, pad: [55, 58, 63, 67], arp: [79, 82, 84, 87, 91], ep: [55, 58, 63, 67] },
   };
 
+  // The score's noise, reverb and vinyl-crackle buffers: generated once per AudioContext and kept on it
+  // (they were rebuilt on every start, about 640,000 random samples on the main thread right as the intro
+  // began, a visible hitch). prime(ac) builds them ahead, during Replay's short hold.
+  const noiseOf = ac => ac.__retroNoise || (ac.__retroNoise = (() => { const b = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; })());
+  const verbOf = ac => ac.__retroVerb || (ac.__retroVerb = (() => {
+    const len = (ac.sampleRate * 2.4) | 0, b = ac.createBuffer(2, len, ac.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.8); }
+    return b;
+  })());
+  const crackleOf = ac => ac.__retroCrackle || (ac.__retroCrackle = (() => {
+    const len = ac.sampleRate * 4, b = ac.createBuffer(1, len, ac.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * 0.012;
+    for (let k = 0; k < 90; k++) { const p = (Math.random() * len) | 0, a = (Math.random() < 0.15 ? 0.9 : 0.35) * (Math.random() < 0.5 ? -1 : 1); for (let j = 0; j < 24 && p + j < len; j++) d[p + j] += a * Math.exp(-j / 4); }
+    return b;
+  })());
+  const prime = ac => { if (ac) { noiseOf(ac); verbOf(ac); crackleOf(ac); } };
+
   // Shared building blocks for one AudioContext + an output node.
   function kit(ac, out) {
-    const noiseBuf = ac.__retroNoise || (ac.__retroNoise = (() => { const b = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; })());
+    const noiseBuf = noiseOf(ac);
     const noise = (t, dur) => { const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.start(t, Math.random() * 1.5); s.stop(t + dur + 0.05); return s; };
     const osc = (type, f, t, dur) => { const o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.start(t); o.stop(t + dur + 0.05); return o; };
     const filt = (type, f, q = 0.7) => { const b = ac.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
@@ -36,11 +53,7 @@
     const softClip = ac.createWaveShaper(); softClip.curve = (() => { const n = 1024, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; c[i] = Math.tanh(x * 2.2) / Math.tanh(2.2); } return c; })();
     softClip.connect(out);
     const verb = ac.createConvolver();
-    verb.buffer = (() => {
-      const len = (ac.sampleRate * 2.4) | 0, b = ac.createBuffer(2, len, ac.sampleRate);
-      for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.8); }
-      return b;
-    })();
+    verb.buffer = verbOf(ac);
     const verbOut = ac.createGain(); verbOut.gain.value = 0.3;
     const verbLP = filt('lowpass', 4200);
     verb.connect(verbLP).connect(verbOut).connect(out);
@@ -74,12 +87,7 @@
     out.connect(mute).connect(vol).connect(comp).connect(ceilIn).connect(ceil).connect(ceilOut).connect(ac.destination);
     const { noise, osc, filt, amp, softClip, send, bell, whoosh } = kit(ac, out);
 
-    const crackleBuf = (() => {
-      const len = ac.sampleRate * 4, b = ac.createBuffer(1, len, ac.sampleRate), d = b.getChannelData(0);
-      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * 0.012;
-      for (let k = 0; k < 90; k++) { const p = (Math.random() * len) | 0, a = (Math.random() < 0.15 ? 0.9 : 0.35) * (Math.random() < 0.5 ? -1 : 1); for (let j = 0; j < 24 && p + j < len; j++) d[p + j] += a * Math.exp(-j / 4); }
-      return b;
-    })();
+    const crackleBuf = crackleOf(ac);
 
     // Dotted-eighth delay for the bells.
     const dly = ac.createDelay(1.5); dly.delayTime.value = BEAT * 0.75;
@@ -478,5 +486,5 @@
     };
   }
 
-  window.RetroMusic = { BPM, BEAT, create, ui };
+  window.RetroMusic = { BPM, BEAT, create, ui, prime };
 })();

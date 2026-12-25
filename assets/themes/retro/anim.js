@@ -385,7 +385,7 @@
     const camAt = z => { const frame = lerp(2.2, 0.62, z), D = frame / (2 * Math.tan(FOV * D2R / 2)), y = lerp(.98, 1.6, z); return { pos: [0, y, D], y }; };
     const cam = () => { const c = camAt(ease.io(zoomT)); return m4.mul(m4.persp(FOV * D2R, w / hgt, .1, 40), m4.lookAt(c.pos, [0, c.y, 0])); };
     // PS2 line count (≤ 448 lines), upscaled smoothly: no more half-size pixel blocks.
-    function size() { const b = host.getBoundingClientRect(); [w, hgt] = window.PS2.ps2Size(Math.max(40, b.width), Math.max(60, b.height)); r.size(w, hgt); }
+    function size() { const b = host.getBoundingClientRect(); [w, hgt] = window.PS2.ps2Size(Math.max(40, b.width), Math.max(60, b.height)); r.size(w, hgt, b.height); }
     const idleOf = e => Cl.IDLE[e] || Cl.IDLE[0];
     function start(name, now, fromTap) {
       const c = Cl.G[name]; if (!c) return;

@@ -19,9 +19,11 @@
   const A = window.IshAnim, Cl = window.IshClips, { ease } = A;
   const BEAT = window.RetroMusic.BEAT, D2R = Math.PI / 180, HP = 2.6, ZC = 0.32, DRAG_YAW = -80 * D2R, HIP = 0.95, LINE_AT = 11, CLOSE_D = 2.75, CLOSE_Y = 1.36;
   // He glances at you for LEAD seconds after PRESS START; the music (beat 0) starts after it.
-  const LEAD = 0.5;
+  const LEAD = 0.25; // music lead before beat 0 (was 0.5 s: part of the wait before he moves)
+  const REPLAY_HOLD = 300; // ms the gate shows before Replay starts (was 1.2 s)
+  const AUDIO_UP = 1500; // ms a just-started audio clock may take to begin moving before he goes on without music
   const $ = id => document.getElementById(id);
-  const el = { stage: $('stage'), bg: $('bg'), chr: $('chr'), shd: $('shd'), fx: $('fx'), app: $('app'), scrim: $('scrim'), bars: $('bars'), dlg: $('dlg'), dlgText: $('dlg-text'), hud: $('hud'), flash: $('flash'), crt: $('crt'), skip: $('skip'), snd: $('snd'), poly: $('poly'), view: $('view-label'), start: $('start'), load: $('load'), dbg: $('dbg') };
+  const el = { stage: $('stage'), bg: $('bg'), chr: $('chr'), shd: $('shd'), fx: $('fx'), app: $('app'), slab: $('slab'), scrim: $('scrim'), bars: $('bars'), dlg: $('dlg'), dlgText: $('dlg-text'), hud: $('hud'), flash: $('flash'), crt: $('crt'), skip: $('skip'), snd: $('snd'), poly: $('poly'), view: $('view-label'), start: $('start'), load: $('load'), dbg: $('dbg') };
   const g2 = el.bg.getContext('2d'), f2 = el.fx.getContext('2d'), s2 = el.shd.getContext('2d');
   const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, lerp = (a, b, t) => a + (b - a) * t, seg = (b, a0, a1) => clamp((b - a0) / (a1 - a0));
   const eOutExpo = ease.expo, eInOut = ease.io, eOutCubic = ease.out, eInCubic = ease.in;
@@ -32,11 +34,16 @@
   let W = 0, H = 0, IW = 0, IH = 0, AR = 1;
 
   // ── viewport, cameras, the slab ───────────────────────────────────────────
+  // The page and #slab (its bezel, shadow and BOOM fringe, a separate layer) always move together.
+  const slabTo = t => { el.app.style.transform = t; if (el.slab) el.slab.style.transform = t; };
+  const slabCls = (add, ...c) => { for (const n of [el.app, el.slab]) if (n) n.classList[add ? 'add' : 'remove'](...c); };
+  // While the intro plays, the page under it holds still (retro.css pauses its CSS animations).
+  const holdPage = on => document.documentElement.classList.toggle('retro-intro', on);
   function resize() {
     W = innerWidth; H = innerHeight; AR = W / H;
     [IW, IH] = PS2.ps2Size(W, H);
     for (const c of [el.bg, el.fx, el.shd]) { c.width = IW; c.height = IH; }
-    if (rend) rend.size(IW, IH);
+    if (rend) rend.size(IW, IH, H);
     if (R.state === 'play' && model && T) mo = buildMotion();
   }
   function cams() {
@@ -55,17 +62,31 @@
   const fired = new Set(), parts = [], shakes = [];
   let lastLabel = '';
 
+  // The picture runs on performance.now(), steered toward the audio clock as heard (currentTime minus
+  // outputLatency): currentTime moves in coarse steps on phones, and following it directly judders.
+  // It corrects a tenth of the error per call, snaps only when more than 120 ms off, never runs backward.
   function beatNow() {
     if (scrub != null) return scrub;
     if (!clock) return 0;
     if (clock.mode === 'audio') {
-      const ct = clock.ac.currentTime, now = performance.now();
-      if (ct !== clock.lastCt) { clock.lastCt = ct; clock.lastMove = now; }
-      if (now - (clock.lastMove || clock.since) > 600) {
+      const ac = clock.ac, ct = ac.currentTime, now = performance.now();
+      if (ct !== clock.lastCt) { if (rec && clock.lastCt != null) rec.maxStep = Math.max(rec.maxStep, ct - clock.lastCt); clock.lastCt = ct; clock.lastMove = now; }
+      if (clock.lastMove ? now - clock.lastMove > 600 : now - clock.since > AUDIO_UP) {
         // The audio clock is blocked or stalled: keep the picture going, silently, from where it was.
+        // (Not on ac.state: a phone's audio can take a while to come up, and that isn't a stall. Until it
+        // first moves he waits at the start, in time with the music, rather than lose the music and his line.)
+        if (rec) { rec.stalls++; rec.why = ac.state === 'running' ? 'stalled' : ac.state; }
         if (music) music.stop(0); music = null; if (stopVoice) stopVoice(); stopVoice = null;
         clock = { mode: 'perf', t0: now / 1000 - Math.max(0, clock.lastBeat || 0) * BEAT };
-      } else return (clock.lastBeat = (ct - clock.t0) / BEAT);
+      } else {
+        const heard = ct - (ac.outputLatency || 0) - clock.t0, t = now / 1000;
+        let s = clock.sm == null ? heard : clock.sm + (t - clock.smAt);
+        const err = heard - s;
+        s = Math.abs(err) > 0.12 ? heard : s + err * 0.1;
+        if (clock.sm != null && s < clock.sm) s = clock.sm;
+        clock.sm = s; clock.smAt = t;
+        return (clock.lastBeat = s / BEAT);
+      }
     }
     return (performance.now() / 1000 - clock.t0) / BEAT;
   }
@@ -81,7 +102,7 @@
 
   function start(opts = {}) {
     if (R.state !== 'gate' || !model) return;
-    R.state = 'play';
+    R.state = 'play'; recStart();
     startYaw = Math.atan2(Math.sin(gateYaw + userYaw), Math.cos(gateYaw + userYaw));
     el.hud.classList.add('go'); drag = null;
     boomDone = false; done = false; flight = null; crack = null; handed = false; fired.clear(); parts.length = 0; R.sync = [];
@@ -94,7 +115,7 @@
     const ac = opts.silent || !prefs.sound ? null : (opts.ac || window.Retro.audio(true));
     if (RM) {
       if (ac) { music = window.RetroMusic.create(ac, { volume: prefs.music }); music.chime(); }
-      el.app.style.transform = 'none'; el.app.classList.remove('off');
+      slabTo('none'); slabCls(false, 'off');
       for (const n of [el.chr, el.bg, el.hud, el.skip, el.snd]) n.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400, easing: 'ease-out', fill: 'forwards' });
       setTimeout(() => { finish(false); sayLine(ac); }, 420);
       return;
@@ -103,7 +124,7 @@
       music = window.RetroMusic.create(ac, { volume: prefs.music });
       const t0 = ac.currentTime + 0.12 + lead; sched = music.scheduleIntro(t0, { lineAt: LINE_AT, lineBeats: plan.dur / BEAT });
       stopVoice = window.RetroVoice.schedule(ac, t0 + LINE_AT * BEAT, plan);
-      clock = { mode: 'audio', ac, t0, since: performance.now() };
+      clock = { mode: 'audio', ac, t0, since: performance.now(), lastCt: ac.currentTime };
     } else {
       clock = { mode: 'perf', t0: performance.now() / 1000 + 0.05 + lead - (opts.atBeat || 0) * BEAT };
       if (opts.freeze) scrub = opts.atBeat || 0;
@@ -115,7 +136,7 @@
     R.state = 'done'; scrub = null; if (rend && rend.setMouth) rend.setMouth(0, 0, 0, 0); // a skip mid-line leaves no shape behind
     el.stage.classList.add('done'); el.stage.style.transform = '';
     el.hud.classList.add('gone'); el.skip.classList.add('hide'); el.snd.classList.add('hide');
-    el.app.classList.remove('off', 'chroma'); el.app.style.transform = ''; el.app.removeAttribute('inert');
+    slabCls(false, 'off', 'chroma'); slabTo(''); el.app.removeAttribute('inert'); holdPage(false);
     el.chr.style.transform = el.shd.style.transform = ''; el.scrim.style.opacity = ''; el.bars.classList.remove('on');
     if (!RM) el.dlg.classList.remove('on');
     for (const n of [el.chr, el.bg, el.hud, el.skip, el.snd]) n.getAnimations().forEach(a => a.cancel());
@@ -123,6 +144,7 @@
     parts.length = 0; shakes.length = 0; f2.clearRect(0, 0, IW, IH); s2.clearRect(0, 0, IW, IH);
     if (window.Retro.card && !handed) window.Retro.card.show({ yaw: 0, landing: !skipped && !RM });
     const sc = el.app.querySelector('.app-scroll'); if (sc && skipped) sc.scrollTop = 0;
+    recFinish(skipped);
     window.Retro.emit('intro-done', { skipped });
   }
   // Reduced motion: no movement, but his line still plays over Home with the dialogue box.
@@ -141,10 +163,46 @@
   function toGate() {
     R.state = 'gate'; R.beat = 0; clock = null; music = null; sched = null; scrub = null; gateYaw = 0; userYaw = 0;
     el.stage.classList.remove('done'); el.hud.classList.remove('go', 'gone'); el.skip.classList.remove('hide'); el.snd.classList.remove('hide');
-    el.app.classList.add('off'); el.app.setAttribute('inert', ''); el.app.style.transform = `translate3d(${-W * 2}px,0,0)`;
+    slabCls(true, 'off'); el.app.setAttribute('inert', ''); slabTo(`translate3d(${-W * 2}px,0,0)`); holdPage(true);
     el.chr.style.opacity = el.shd.style.opacity = ''; el.dlg.classList.remove('on'); f2.clearRect(0, 0, IW, IH);
     const sc = el.app.querySelector('.app-scroll'); if (sc) sc.scrollTop = 0;
     window.Retro.emit('intro-start');
+  }
+
+  // ── Intro report: how this device played it (numbers only; Options → Intro shows it) ──
+  // Saved device-only in localStorage 'dailyos-retro:perf' (last 3 runs), never synced or backed up.
+  const PERF_KEY = 'dailyos-retro:perf';
+  let rec = null, perfFrom = 0, bootReported = false;
+  function recStart() { rec = { from: perfFrom || performance.now(), at: Date.now(), frames: [], move: 0, maxStep: 0, stalls: 0, why: '' }; perfFrom = 0; }
+  function near(b) {
+    const ev = [[0, 'start'], [HEAVES[0], 'heave 1'], [HEAVES[1], 'heave 2'], [HEAVES[2], 'heave 3'], [FALL_HIT, 'fall'], [6, 'BOOM'], [KIP_LAND, 'landing'], [10.75, 'glass crack']];
+    if (T) ev.push([LINE_AT, 'his line'], [T.lineEnd, 'end of line'], [T.back, 'jump'], [T.fly1, 'into the card']);
+    let best = ev[0]; for (const e of ev) if (Math.abs(e[0] - b) < Math.abs(best[0] - b)) best = e;
+    if (b < 0) return 'before he moves';
+    return Math.abs(best[0] - b) <= 0.6 ? best[1] : 'between events';
+  }
+  function recFinish(skipped) {
+    const r = rec; rec = null;
+    if (!r || r.frames.length < 4) return;
+    const ds = [], fz = [];
+    for (let i = 0; i < r.frames.length; i += 2) {
+      const ms = r.frames[i], b = r.frames[i + 1]; ds.push(ms);
+      if (ms > 100) fz.push({ ms: Math.round(ms), beat: +b.toFixed(2), near: near(b) });
+    }
+    const so = ds.slice().sort((a, b) => a - b), q = p => so[Math.min(so.length - 1, Math.floor(p * (so.length - 1)))];
+    const head = model && model.head && model.head.info;
+    const report = {
+      at: r.at, skipped: !!skipped, frames: ds.length, fps: Math.round(1000 / q(.5)), p95: Math.round(q(.95)), worst: Math.round(so[so.length - 1]),
+      slow: ds.filter(x => x > 25).length, freezes: fz.slice(0, 8), freezeCount: fz.length,
+      waitMs: r.move ? Math.round(r.move - r.from) : null, // Replay (or the start) → he moves: the gate hold, then the music lead
+      clock: { mode: clock ? clock.mode : 'none', stepMs: Math.round(r.maxStep * 1000), latencyMs: clock && clock.ac ? Math.round((clock.ac.outputLatency || 0) * 1000) : null, stalls: r.stalls, why: r.why },
+      boot: bootReported ? null : (window.RetroBoot && window.RetroBoot.times) || null,
+      bake: head ? { ms: head.ms, cached: !!head.cached } : null,
+      screen: `${Math.round(W)}×${Math.round(H)} @${window.devicePixelRatio || 1}x`,
+    };
+    bootReported = true;
+    try { const all = JSON.parse(localStorage.getItem(PERF_KEY) || '[]'); all.unshift(report); localStorage.setItem(PERF_KEY, JSON.stringify(all.slice(0, 3))); } catch (e) { /* private mode or full: the report is only for looking at */ }
+    R.report = report; window.Retro.emit('perf', report);
   }
 
   // ── FX: sparks, dust, shake, the glass crack ──────────────────────────────
@@ -461,7 +519,7 @@
     let px, py, ps;
     if (b < 6) { px = edge - geo.w; py = geo.top; ps = geo.s; }
     else { const z = eOutExpo(seg(b, 6.02, 6.9)); px = lerp((W - geo.w) / 2, 0, z); py = lerp(geo.top, 0, z); ps = lerp(geo.s, 1, z); }
-    el.app.style.transform = `translate3d(${px.toFixed(2)}px,${py.toFixed(2)}px,0) scale(${ps.toFixed(5)})`;
+    slabTo(`translate3d(${px.toFixed(2)}px,${py.toFixed(2)}px,0) scale(${ps.toFixed(5)})`);
 
     // Cutscene dressing: scrim behind him, letterbox, dialogue box.
     const scrim = b < 6.3 ? 0 : b < T.back ? lerp(.38, .62, seg(b, 7.8, 8.4)) * seg(b, 6.3, 7) : .62 * (1 - seg(b, T.back + .1, T.fly1));
@@ -520,7 +578,7 @@
 
   function boom(geo) {
     boomDone = true;
-    el.app.classList.remove('off'); el.app.classList.add('chroma'); setTimeout(() => el.app.classList.remove('chroma'), 220);
+    slabCls(false, 'off'); if (el.slab) { el.slab.classList.add('chroma'); setTimeout(() => el.slab.classList.remove('chroma'), 220); }
     el.flash.animate([{ opacity: .95 }, { opacity: 0 }], { duration: 170, easing: 'ease-out' });
     el.crt.animate([{ opacity: 1, transform: 'scaleY(.02)' }, { opacity: 1, transform: 'scaleY(1)', offset: .45 }, { opacity: 0, transform: 'scaleY(1)' }], { duration: 380, easing: 'cubic-bezier(.16,1,.3,1)' });
     shake(16, .42);
@@ -534,11 +592,12 @@
   let lastTs = 0;
   function frame(ts) {
     requestAnimationFrame(frame);
+    const raw = lastTs ? ts - lastTs : 0;
     const dt = Math.min(.05, Math.max(0, (ts - (lastTs || ts)) / 1000)); lastTs = ts;
     if (dt > 0) R.fps = Math.round(R.fps ? R.fps * .9 + .1 / dt : 1 / dt);
     const t = ts / 1000;
     if (R.state === 'gate') gateFrame(t, dt);
-    else if (R.state === 'play') playFrame(t, dt);
+    else if (R.state === 'play') { playFrame(t, dt); if (rec && raw > 0) { rec.frames.push(raw, R.beat); if (!rec.move && R.beat > 0.02) rec.move = performance.now(); } }
     if (DEBUG) debugTick();
   }
 
@@ -564,7 +623,8 @@
     replay() {
       if (R.state === 'play' || !model) return;
       const ac = window.Retro.prefs().sound ? window.Retro.audio(true) : null;
-      toGate(); setTimeout(() => start({ ac }), 1200);
+      perfFrom = performance.now(); toGate(); if (ac && window.RetroMusic.prime) window.RetroMusic.prime(ac); // the score's buffers, built during the hold
+      setTimeout(() => start({ ac }), REPLAY_HOLD);
     },
   };
   window.Retro.on('voice', v => { voiceRec = v; });
@@ -589,7 +649,7 @@
   const MODE = (window.RetroBoot && window.RetroBoot.mode) || (Q.has('home') ? 'home' : 'gate');
   (async function boot() {
     resize();
-    el.app.style.transform = `translate3d(${-W * 2}px,0,0)`;
+    slabTo(`translate3d(${-W * 2}px,0,0)`); holdPage(true);
     el.start.style.visibility = 'hidden';
     if (MODE === 'home') { R.state = 'gate'; finish(true); }
     paintSnd();
@@ -597,7 +657,7 @@
     if (window.RetroVoice.loadLips) window.RetroVoice.loadLips().then(k => { lipKeys = k; }); // his keyed mouth track (local/, his Mac only)
     try {
       model = await A.ready();
-      rend = PS2.createRenderer(el.chr, model); rend.setLook(A.LOOK); rend.setPost({ on: !/[?&]post=0\b/.test(location.search) }); rend.size(IW, IH);
+      rend = PS2.createRenderer(el.chr, model); rend.setLook(A.LOOK); rend.setPost({ on: !/[?&]post=0\b/.test(location.search) }); rend.size(IW, IH, H);
     } catch (e) {
       if (window.Retro.file('assets/card.png')) console.error(e); // no pack = no model, not an error
       el.load.textContent = 'Model failed to load'; if (R.state !== 'done') { R.state = 'gate'; finish(true); } window.__ready = true; return;

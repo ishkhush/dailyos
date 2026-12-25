@@ -393,8 +393,18 @@
     return { rgba: out, W: TW, H: TH, cols: C, box: [rec.i0, rec.j0, bw, bh], shapes: info.shapes.slice(), have: info.have.slice() };
   }
 
+  // The painted head depends only on the pack, so it is kept on this device (boot.js cache/face-bake,
+  // cleared when a pack is imported or removed) and only the mesh is rebuilt on the next launches.
+  // Bump BAKE_VERSION whenever keying, painting or the mouth tiles change.
+  const BAKE_VERSION = 1, BAKE_PATH = 'cache/face-bake';
+  const bakeKey = () => { const P = window.RetroPack, DR = window.DailyRetro; return P && P.meta && P.meta.importedAt && DR && DR.cacheGet ? BAKE_VERSION + ':' + P.meta.importedAt : null; };
   async function bake(model) {
     const t0 = performance.now(), M = await marks();
+    const key = bakeKey(), hit = key && window.DailyRetro.cacheGet(BAKE_PATH);
+    if (hit && hit.key === key && hit.head && hit.head.rgba) {
+      install(model, buildMesh(sculpt(M), M, model));
+      return Object.assign({}, hit.head, { info: Object.assign({}, hit.head.info, { ms: Math.round(performance.now() - t0), cached: true }) });
+    }
     const im = await loadImg(M.src), cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight;
     const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0);
     const data = g.getImageData(0, 0, cv.width, cv.height).data, W = cv.width;
@@ -416,7 +426,7 @@
     const lidOf = ([x0, x1]) => { const o = [0, 0, 0], c = [0, 0, 0]; let n = 0; for (let x = x0 + 4; x < x1 - 4; x += 2) { sample(panels.F, x, fm.lidTop - 5, c); o[0] += c[0]; o[1] += c[1]; o[2] += c[2]; n++; } return o.map((v, k) => clamp(v / n * gain[k] / 255, 0, 1)); };
     const mm = fm.mouth, ma = atlasOf(S, mm[0] - M.FX, mm[2]), mb = atlasOf(S, mm[1] - M.FX, mm[2]);
     const V = r => 170 + (r - M.EY) * M.K;
-    return {
+    const out = {
       rgba, smile, W: AW, H: AH, v0: V(AY0), v1: V(AY1),
       eyes: [eye(fm.eyeR), eye(fm.eyeL)], lids: [lidOf(fm.eyeR), lidOf(fm.eyeL)],
       mouth: [(ma[0] + mb[0]) / 2, ma[1], Math.abs(mb[0] - ma[0]) / 2, 4 / (AY1 - AY0)],
@@ -424,6 +434,8 @@
       info: { mouths: mouths ? mouths.shapes.filter((n, k) => mouths.have[k]).join(' ') : 'none', tris: model.headTris, key: Math.round(t1 - t0), sculpt: Math.round(t2 - t1), paint: Math.round(t3 - t2), ms: Math.round(performance.now() - t0), gain: gain.map(x => +x.toFixed(3)) },
       _S: S, _panels: panels, _M: M,
     };
+    if (key) { const { _S, _panels, _M, ...head } = out; window.DailyRetro.cachePut(BAKE_PATH, { key, head }); }
+    return out;
   }
 
   window.IshFace = { bake, MESH_Y, NCOL, AW, AH, AY0, AY1 };

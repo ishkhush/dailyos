@@ -175,6 +175,7 @@
     }
     function frame(ts) {
       raf = 0; if (dead) return;
+      if (held()) { last = 0; return; } // the intro is playing over the page: hold still, resume on intro-done
       const dt = last ? Math.min(.1, (ts - last) / 1000) : 1 / 30;
       if (last && ts - last < 32) { raf = requestAnimationFrame(frame); return; } // ≤ 30 fps
       last = ts; acc += dt;
@@ -182,7 +183,9 @@
       draw();
       if (busy() && visible) raf = requestAnimationFrame(frame); else last = 0;
     }
-    const kick = () => { if (!raf && !dead && visible) raf = requestAnimationFrame(frame); };
+    const held = () => document.documentElement.classList.contains('retro-intro');
+    const kick = () => { if (!raf && !dead && visible && !held()) raf = requestAnimationFrame(frame); };
+    const offIntro = window.Retro && window.Retro.on ? window.Retro.on('intro-done', () => kick()) : null;
     const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => { visible = es[0].isIntersecting; if (visible) kick(); }) : null;
     if (io) io.observe(canvas);
     const ro = 'ResizeObserver' in window ? new ResizeObserver(() => resize()) : null;
@@ -193,7 +196,7 @@
       poke(i, x01, dx) { const o = B[i]; if (!o || RM) return; o.w += (dx || 0) * .012; o.tw = (x01 - .5) * .3; kick(); },
       leave(i) { const o = B[i]; if (o) { o.tw = 0; kick(); } },
       gravity(g) { G = RM ? 0 : Math.max(-.6, Math.min(.6, g || 0)); kick(); },
-      resize, destroy() { dead = true; if (raf) cancelAnimationFrame(raf); if (io) io.disconnect(); if (ro) ro.disconnect(); const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); },
+      resize, destroy() { dead = true; if (offIntro) offIntro(); if (raf) cancelAnimationFrame(raf); if (io) io.disconnect(); if (ro) ro.disconnect(); const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); },
       _state: () => B.map(o => ({ l: +o.l.toFixed(3), a: +o.a.toFixed(3) })),
     };
   }

@@ -96,9 +96,17 @@ let cleanup=async()=>{};
   await shot('food-chat-phone');
   await evaluate(`(document.querySelector('[aria-label="Close"],[aria-label="Close food chat"]')||[...document.querySelectorAll('button')].find(b=>/^(Close|Done|✕|×)$/.test(b.textContent.trim()))).click()`);await wait(300);
 
+  // 4b. A relaunch runs the pages from this device's compiled copy (no Babel for ui.jsx). The caches
+  // live in Retro's IndexedDB store, not in localStorage (whose ~5 MB the app's own data shares).
+  await send('Page.reload');
+  await until(`!!(window.RetroBoot&&RetroBoot.times&&RetroBoot.times.ready!=null)&&window.__retro&&__retro.state==='done'`,'Retro relaunches');
+  assert.equal(await evaluate(`RetroBoot.times.uiCached`),true,'A relaunch uses the compiled pages');
+  assert(await evaluate(`Object.keys(localStorage).every(k=>!/retro:ui|face-bake/.test(k))`),'Retro caches stay out of localStorage');
+
   // 5. Stack, Progress and Options render; the pack is device-only and round-trips.
   for(const r of ['stack','progress','settings']){await go(r);await shot(r+'-phone');}
   assert(await evaluate(`/Not on this device/.test(document.querySelector('#app .p-settings').textContent)`),'Options says the pack is not on this device');
+  assert(await evaluate(`/No intro yet/.test(document.querySelector('#app .p-settings').textContent)`),'The Intro report waits for a first intro');
   const info=await evaluate(`(async()=>{const c=document.createElement('canvas');c.width=c.height=2;const b=await new Promise(r=>c.toBlob(r,'image/png'));const u=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b);});
     const file=new File([JSON.stringify({app:'dailyos-retro-ish',v:1,files:{'assets/card.png':u,'local/lips.json':{app:'retro-lips'},'evil/path.js':'x'}})],'ish-pack.json',{type:'application/json'});
     const i=await DailyRetro.importPack(file);let bad='';try{await DailyRetro.importPack(new File(['{"app":"nope"}'],'x.json'));}catch(e){bad=e.message;}
