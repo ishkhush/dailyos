@@ -87,3 +87,10 @@ Replaces every earlier UFC section. The design is ported from the approved visua
 
 ### Intro sound
 Never in the repo. The owner chooses it per device ("Choose intro sound or clip" in Settings); it lives only in IndexedDB `dailyos-ufc-intro` and plays from a `blob:` URL. It is never synced, backed up, precached or uploaded. The localhost review build may read `art-source/ufc/its-time.mp3`.
+
+## Retro — PS2 after dark, December 2026
+
+Ported from the mockup `mockups/retro/` (for looks the mockup wins, for data and features the app wins). Everything that ships in `retro/` is code-drawn: the stage, panels, meters, sky, props and the 3D model's mesh are built at runtime; there are no pictures in the folder.
+
+- `retro/fonts/chakra-{500,600,700}.woff2`: Chakra Petch, SIL OFL 1.1 (`retro/fonts/OFL-ChakraPetch.txt`), https://github.com/m4rc1e/Chakra-Petch. The only face.
+- **Ali's character (the Ish pack)**: never in the repo or on the site. His character card, face sheet, the measurements taken from it, his mouth shapes and his voice line are built on his Mac into `art-source/retro/ish-pack.json` (git-ignored) by `mockups/retro/dev/ishpack.cjs`, and imported on each device into IndexedDB `dailyos-retro-ish`. They are never synced, backed up, precached or fetched. Without a pack, Retro shows "No character yet" and skips the intro.

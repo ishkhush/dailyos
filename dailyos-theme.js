@@ -1,6 +1,9 @@
 (function(root){
 const catalog = {
   ufc: {label:"UFC",motion:"",rich:true,swatch:["#D20A0A","#EEE9DF","#B59A63"]},
+  // Retro: its own pages (assets/themes/retro, loaded by RetroHost in index.html); identity "retro"
+  // keeps the app's rich/classic element rules off its stage.
+  retro: {label:"Retro",motion:"PS2 after dark",symbol:"▶",rich:true,identity:"retro",swatch:["#f2559b","#c9b0ef","#463f4d"],meaning:"Your own character card, after dark",palette:"Violet-black slates, hot pink and lavender light."},
   og:       { label:"OG", motion:"Orbital light", swatch:["#F59E0B","#10B981","#8B5CF6","#06B6D4"] },
   crimson:  { label:"Crimson", motion:"Silk ribbons", swatch:["hsl(348 88% 74%)","hsl(348 85% 60%)","hsl(348 74% 44%)"] },
   solar:    { label:"Solar", motion:"Sunlit halos", swatch:["hsl(46 92% 70%)","hsl(38 95% 58%)","hsl(28 80% 46%)"] },
@@ -26,7 +29,7 @@ const aliases = { OG:"og", Teal:"aqua", Violet:"violet", Crimson:"crimson" };
 const normalize=key=>catalog[key]?key:(aliases[key]||"og");
 const apply=key=>{
   const k=normalize(key),html=root.document.documentElement;
-  html.dataset.theme=k;html.dataset.identity=catalog[k].rich?"rich":"classic";
+  html.dataset.theme=k;html.dataset.identity=catalog[k].identity||(catalog[k].rich?"rich":"classic");
   html.toggleAttribute("data-character-theme",["pokemon","akatsuki","ufc"].includes(k));
 };
 root.DailyTheme={catalog,aliases,normalize,apply};
